@@ -1,0 +1,3432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Vito Sensory App</title>
+  <meta name="description" content="A calm, offline-ready baby sensory web app with Newborn high-contrast and Infant primary color modes, baby animals, planets, floating shapes, random scene generation, and selectable sensory music." />
+  <meta name="theme-color" content="#050505" id="themeColorMeta" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Vito Sensory" />
+
+  <!-- Relative PWA Manifest & App Icons (GitHub Pages subpath safe) -->
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+
+  <style>
+    /* =========================================================
+       CSS Variables & Mode Theme Tokens
+       ========================================================= */
+    :root {
+      --bg-color: #050505;
+      --ui-bg: rgba(18, 18, 20, 0.88);
+      --ui-menu-bg: rgba(18, 18, 20, 0.96);
+      --ui-border: rgba(255, 255, 255, 0.28);
+      --ui-text: #FFFFFF;
+      --ui-text-muted: rgba(255, 255, 255, 0.68);
+      --thumb-bg: #FFFFFF;
+      --thumb-text: #050505;
+      --accent-color: #E60026;
+      --dock-accent-bg: #E60026;
+      --dock-accent-text: #FFFFFF;
+      --dock-accent-glow: rgba(230, 0, 38, 0.34);
+      --ripple-color: rgba(255, 255, 255, 0.6);
+      --hint-color: rgba(255, 255, 255, 0.72);
+      --btn-hover: rgba(255, 255, 255, 0.16);
+      --shadow-ui: 0 8px 28px rgba(0, 0, 0, 0.55);
+      --transition-speed: 0.55s;
+    }
+
+    body.mode-infant {
+      --bg-color: #FFFDF5;
+      --ui-bg: rgba(255, 255, 255, 0.92);
+      --ui-menu-bg: rgba(255, 255, 255, 0.97);
+      --ui-border: rgba(0, 102, 255, 0.22);
+      --ui-text: #1E293B;
+      --ui-text-muted: #64748B;
+      --thumb-bg: #0066FF;
+      --thumb-text: #FFFFFF;
+      --accent-color: #0066FF;
+      --dock-accent-bg: #0066FF;
+      --dock-accent-text: #FFFFFF;
+      --dock-accent-glow: rgba(0, 102, 255, 0.26);
+      --ripple-color: rgba(0, 102, 255, 0.32);
+      --hint-color: rgba(30, 41, 59, 0.65);
+      --btn-hover: rgba(0, 102, 255, 0.1);
+      --shadow-ui: 0 8px 28px rgba(0, 102, 255, 0.14);
+    }
+
+    /* =========================================================
+       Base Reset & Full-Screen Immersive Stage
+       ========================================================= */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-color);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color 0.7s ease;
+    }
+
+    #stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      cursor: pointer;
+    }
+
+    /* Soft ambient twinkling backdrop lights behind shapes */
+    #ambientLayer {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .ambient-dot {
+      position: absolute;
+      border-radius: 50%;
+      pointer-events: none;
+      animation: ambientTwinkle var(--twinkle-dur, 5s) ease-in-out var(--twinkle-delay, 0s) infinite alternate;
+      transition: background-color 0.7s ease, opacity 0.7s ease;
+    }
+
+    @keyframes ambientTwinkle {
+      0%   { opacity: var(--op-min, 0.08); transform: scale(0.82); }
+      100% { opacity: var(--op-max, 0.35); transform: scale(1.18); }
+    }
+
+    #shapesLayer {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      z-index: 10;
+    }
+
+    /* =========================================================
+       Floating Top Control Bar & Pill Mode Toggle
+       ========================================================= */
+    .top-bar {
+      position: fixed;
+      top: max(14px, env(safe-area-inset-top));
+      left: 0;
+      right: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 16px;
+      z-index: 100;
+      pointer-events: none;
+    }
+
+    .mode-switch-wrapper {
+      pointer-events: auto;
+      position: relative;
+      display: inline-grid;
+      grid-template-columns: 1fr 1fr;
+      align-items: center;
+      background: var(--ui-bg);
+      border: 2px solid var(--ui-border);
+      border-radius: 9999px;
+      padding: 4px;
+      box-shadow: var(--shadow-ui);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      transition:
+        background var(--transition-speed) ease,
+        border-color var(--transition-speed) ease,
+        box-shadow var(--transition-speed) ease;
+    }
+
+    .mode-thumb {
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      width: calc(50% - 4px);
+      height: calc(100% - 8px);
+      border-radius: 9999px;
+      background: var(--thumb-bg);
+      transition:
+        transform 0.36s cubic-bezier(0.34, 1.4, 0.5, 1),
+        background var(--transition-speed) ease;
+      pointer-events: none;
+    }
+
+    body.mode-infant .mode-thumb {
+      transform: translateX(100%);
+    }
+
+    .mode-btn {
+      position: relative;
+      z-index: 1;
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--ui-text-muted);
+      font-family: inherit;
+      font-size: clamp(0.78rem, 2.2vw, 0.94rem);
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      padding: 10px 18px;
+      border-radius: 9999px;
+      cursor: pointer;
+      white-space: nowrap;
+      touch-action: manipulation;
+      transition: color 0.25s ease;
+    }
+
+    .mode-btn[aria-pressed="true"] {
+      color: var(--thumb-text);
+    }
+
+    .mode-btn:focus-visible {
+      outline: 2px solid var(--accent-color);
+      outline-offset: 2px;
+    }
+
+    /* Subtle brand & scene badge below the top bar */
+    .scene-badge {
+      position: fixed;
+      top: calc(max(14px, env(safe-area-inset-top)) + 58px);
+      left: 50%;
+      transform: translateX(-50%) translateY(0);
+      padding: 6px 14px;
+      border-radius: 9999px;
+      background: var(--ui-bg);
+      border: 1.5px solid var(--ui-border);
+      color: var(--ui-text);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      pointer-events: none;
+      z-index: 95;
+      opacity: 0;
+      transition: opacity 0.45s ease, transform 0.45s ease, background var(--transition-speed) ease, color var(--transition-speed) ease;
+    }
+
+    .scene-badge.is-visible {
+      opacity: 0.94;
+      transform: translateX(-50%) translateY(2px);
+    }
+
+    /* Top-right utility icon controls */
+    .utility-controls {
+      pointer-events: auto;
+      position: fixed;
+      top: max(14px, env(safe-area-inset-top));
+      right: max(14px, env(safe-area-inset-right));
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 110;
+    }
+
+    .icon-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 9999px;
+      border: 2px solid var(--ui-border);
+      background: var(--ui-bg);
+      color: var(--ui-text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: var(--shadow-ui);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      touch-action: manipulation;
+      transition:
+        background var(--transition-speed) ease,
+        border-color var(--transition-speed) ease,
+        color var(--transition-speed) ease,
+        transform 0.15s ease;
+    }
+
+    .icon-btn:hover {
+      background: var(--btn-hover);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.92);
+    }
+
+    .icon-btn:focus-visible {
+      outline: 2px solid var(--accent-color);
+      outline-offset: 2px;
+    }
+
+    .icon-btn svg {
+      width: 20px;
+      height: 20px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .icon-btn.hidden {
+      display: none;
+    }
+
+    /* Keep toggle clear of utility buttons on narrow screens */
+    @media (max-width: 640px) {
+      .top-bar {
+        justify-content: flex-start;
+        padding-left: max(12px, env(safe-area-inset-left));
+        padding-right: 118px;
+      }
+      .top-bar.has-install {
+        padding-right: 162px;
+      }
+      .mode-btn {
+        padding: 9px 12px;
+        font-size: 0.78rem;
+      }
+      .icon-btn {
+        width: 40px;
+        height: 40px;
+      }
+    }
+
+    @media (max-width: 380px) {
+      .mode-btn {
+        padding: 8px 9px;
+        font-size: 0.72rem;
+      }
+    }
+
+    /* =========================================================
+       Floating Interactive Shapes, Animals & Planets
+       ========================================================= */
+    .shape-wrapper {
+      position: absolute;
+      top: 0;
+      left: 0;
+      will-change: transform;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      cursor: pointer;
+    }
+
+    .shape-enter {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform-origin: center center;
+    }
+
+    .shape-enter.is-entering {
+      animation: shapePopIn 0.56s cubic-bezier(0.22, 1.28, 0.36, 1) both;
+    }
+
+    @keyframes shapePopIn {
+      0%   { opacity: 0; transform: scale(0.32) rotate(-10deg); }
+      70%  { opacity: 1; transform: scale(1.08) rotate(2deg); }
+      100% { opacity: 1; transform: scale(1) rotate(0deg); }
+    }
+
+    .shape-bounce {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform-origin: center center;
+    }
+
+    .shape-bounce.is-bouncing {
+      animation: gentleBounce 0.68s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes gentleBounce {
+      0%   { transform: scale(1, 1) rotate(0deg); }
+      20%  { transform: scale(1.26, 1.18) rotate(-4deg); }
+      42%  { transform: scale(0.92, 1.07) rotate(3deg); }
+      65%  { transform: scale(1.08, 0.96) rotate(-1.5deg); }
+      84%  { transform: scale(0.98, 1.02) rotate(0.5deg); }
+      100% { transform: scale(1, 1) rotate(0deg); }
+    }
+
+    .shape-svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      pointer-events: none;
+      filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.16));
+      transition: filter var(--transition-speed) ease;
+    }
+
+    body.mode-newborn .shape-svg {
+      filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.55));
+    }
+
+    .shape-svg path,
+    .shape-svg circle,
+    .shape-svg ellipse,
+    .shape-svg rect,
+    .shape-svg polygon,
+    .shape-svg line,
+    .shape-svg g {
+      transition:
+        fill var(--transition-speed) ease,
+        stroke var(--transition-speed) ease,
+        opacity 0.2s ease;
+    }
+
+    /* Happy eye blink for moons, clouds, suns, animals & planets */
+    .eyes-open { opacity: 1; }
+    .eyes-blink { opacity: 0; }
+    .shape-wrapper.is-blinking .eyes-open { opacity: 0; }
+    .shape-wrapper.is-blinking .eyes-blink { opacity: 1; }
+
+    /* =========================================================
+       Expanding Concentric Ripple Ring
+       ========================================================= */
+    .ripple {
+      position: absolute;
+      border-radius: 50%;
+      pointer-events: none;
+      transform: translate(-50%, -50%) scale(0.25);
+      border: 3px solid var(--ripple-color);
+      opacity: 0.85;
+      z-index: 20;
+      animation: rippleExpand 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .ripple.subtle {
+      border-width: 2px;
+      opacity: 0.48;
+      animation-duration: 0.72s;
+    }
+
+    @keyframes rippleExpand {
+      0%   { transform: translate(-50%, -50%) scale(0.25); opacity: 0.85; }
+      100% { transform: translate(-50%, -50%) scale(1.75); opacity: 0; }
+    }
+
+    /* =========================================================
+       Bottom Sensory Dock (Music Picker + One-Tap New Visuals)
+       ========================================================= */
+    .bottom-dock {
+      position: fixed;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      max-width: calc(100vw - 24px);
+      z-index: 125;
+      pointer-events: none;
+    }
+
+    .music-picker-wrap {
+      position: relative;
+      pointer-events: auto;
+    }
+
+    .music-split-pill {
+      display: inline-flex;
+      align-items: stretch;
+      min-height: 48px;
+      border-radius: 9999px;
+      border: 2px solid var(--ui-border);
+      background: var(--ui-bg);
+      color: var(--ui-text);
+      box-shadow: var(--shadow-ui);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      overflow: hidden;
+      transition:
+        background var(--transition-speed) ease,
+        border-color var(--transition-speed) ease,
+        color var(--transition-speed) ease,
+        box-shadow var(--transition-speed) ease;
+    }
+
+    .music-split-pill.is-playing,
+    .music-split-pill.is-menu-open {
+      border-color: var(--dock-accent-bg);
+      box-shadow: var(--shadow-ui), 0 0 0 3px var(--dock-accent-glow);
+    }
+
+    .music-split-pill.needs-unlock {
+      border-color: var(--dock-accent-bg);
+      animation: softBreath 2.4s ease-in-out infinite;
+    }
+
+    @keyframes softBreath {
+      0%, 100% { box-shadow: var(--shadow-ui), 0 0 0 0 var(--dock-accent-glow); }
+      50%      { box-shadow: var(--shadow-ui), 0 0 0 6px var(--dock-accent-glow); }
+    }
+
+    .music-toggle-btn,
+    .music-caret-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: inherit;
+      font-family: inherit;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: background 0.16s ease, transform 0.12s ease;
+    }
+
+    .music-toggle-btn {
+      gap: 7px;
+      padding: 10px 12px 10px 16px;
+      font-size: clamp(0.82rem, 2.3vw, 0.94rem);
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+    }
+
+    .music-caret-btn {
+      width: 38px;
+      padding: 0 4px 0 2px;
+      flex-shrink: 0;
+    }
+
+    .music-toggle-btn:hover,
+    .music-caret-btn:hover {
+      background: var(--btn-hover);
+    }
+
+    .music-toggle-btn:active,
+    .music-caret-btn:active {
+      transform: scale(0.95);
+    }
+
+    .music-toggle-btn:focus-visible,
+    .music-caret-btn:focus-visible,
+    .track-option:focus-visible {
+      outline: 2px solid var(--accent-color);
+      outline-offset: -2px;
+    }
+
+    .music-divider {
+      width: 1px;
+      align-self: stretch;
+      margin: 9px 0;
+      background: var(--ui-border);
+      opacity: 0.72;
+      transition: background var(--transition-speed) ease;
+    }
+
+    .music-toggle-btn svg,
+    .music-caret-btn svg {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .music-caret-btn svg {
+      width: 16px;
+      height: 16px;
+      transition: transform 0.22s ease;
+    }
+
+    .music-split-pill.is-menu-open .music-caret-btn svg {
+      transform: rotate(180deg);
+    }
+
+    /* Compact floating music selector popover above the dock */
+    .music-menu {
+      position: absolute;
+      bottom: calc(100% + 12px);
+      left: 0;
+      min-width: 232px;
+      max-width: calc(100vw - 24px);
+      padding: 6px;
+      border-radius: 20px;
+      border: 2px solid var(--ui-border);
+      background: var(--ui-menu-bg);
+      color: var(--ui-text);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      z-index: 135;
+      transform-origin: bottom left;
+      animation: menuPopIn 0.2s cubic-bezier(0.22, 1.28, 0.36, 1) both;
+      transition: background var(--transition-speed) ease, border-color var(--transition-speed) ease;
+    }
+
+    body.mode-infant .music-menu {
+      box-shadow: 0 14px 36px rgba(0, 102, 255, 0.18);
+    }
+
+    .music-menu.hidden {
+      display: none;
+    }
+
+    @keyframes menuPopIn {
+      0%   { opacity: 0; transform: translateY(8px) scale(0.94); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .music-menu-header {
+      padding: 6px 12px 4px;
+      font-size: 0.7rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ui-text-muted);
+    }
+
+    .track-option {
+      appearance: none;
+      width: 100%;
+      border: none;
+      background: transparent;
+      color: var(--ui-text);
+      font-family: inherit;
+      padding: 9px 12px;
+      border-radius: 13px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+
+    .track-option:hover {
+      background: var(--btn-hover);
+    }
+
+    .track-option.is-active {
+      background: var(--dock-accent-bg);
+      color: var(--dock-accent-text);
+    }
+
+    .track-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.12);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    body.mode-infant .track-option:not(.is-active) .track-icon {
+      background: rgba(0, 102, 255, 0.09);
+    }
+
+    .track-option.is-active .track-icon {
+      background: rgba(255, 255, 255, 0.24);
+    }
+
+    .track-icon svg {
+      width: 16px;
+      height: 16px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .track-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .track-name {
+      font-size: 0.88rem;
+      font-weight: 700;
+      line-height: 1.15;
+    }
+
+    .track-desc {
+      font-size: 0.72rem;
+      opacity: 0.74;
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .track-check {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+      opacity: 0;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .track-option.is-active .track-check {
+      opacity: 1;
+    }
+
+    .dock-btn {
+      pointer-events: auto;
+      appearance: none;
+      min-height: 48px;
+      padding: 10px 18px;
+      border-radius: 9999px;
+      border: 2px solid var(--ui-border);
+      background: var(--ui-bg);
+      color: var(--ui-text);
+      font-family: inherit;
+      font-size: clamp(0.82rem, 2.3vw, 0.94rem);
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      white-space: nowrap;
+      cursor: pointer;
+      box-shadow: var(--shadow-ui);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      touch-action: manipulation;
+      transition:
+        background var(--transition-speed) ease,
+        border-color var(--transition-speed) ease,
+        color var(--transition-speed) ease,
+        box-shadow var(--transition-speed) ease,
+        transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .dock-btn:hover {
+      transform: translateY(-1px);
+    }
+
+    .dock-btn:active {
+      transform: scale(0.94);
+    }
+
+    .dock-btn:focus-visible {
+      outline: 2px solid var(--accent-color);
+      outline-offset: 2px;
+    }
+
+    .dock-btn svg {
+      width: 19px;
+      height: 19px;
+      flex-shrink: 0;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .dock-btn.magic-btn {
+      background: var(--dock-accent-bg);
+      border-color: transparent;
+      color: var(--dock-accent-text);
+      padding: 10px 22px;
+      box-shadow: var(--shadow-ui), 0 6px 20px var(--dock-accent-glow);
+    }
+
+    .dock-btn.magic-btn:hover {
+      filter: brightness(1.07);
+    }
+
+    .dock-btn.magic-btn.is-popping .magic-icon {
+      animation: sparkleSpin 0.52s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes sparkleSpin {
+      0%   { transform: rotate(0deg) scale(1); }
+      45%  { transform: rotate(24deg) scale(1.26); }
+      100% { transform: rotate(0deg) scale(1); }
+    }
+
+    @media (max-width: 390px) {
+      .bottom-dock { gap: 8px; }
+      .music-toggle-btn { padding: 10px 9px 10px 12px; font-size: 0.78rem; }
+      .music-caret-btn { width: 34px; }
+      .dock-btn.magic-btn { padding: 10px 15px; font-size: 0.78rem; }
+    }
+
+    @media (max-width: 340px) {
+      .music-toggle-btn { padding: 9px 7px 9px 10px; font-size: 0.74rem; }
+      .music-caret-btn { width: 30px; }
+      .dock-btn.magic-btn { padding: 9px 12px; font-size: 0.74rem; }
+    }
+
+    /* =========================================================
+       Unobtrusive Hint & Service Worker Update Toast
+       ========================================================= */
+    .hint {
+      position: fixed;
+      bottom: calc(max(18px, env(safe-area-inset-bottom)) + 60px);
+      left: 50%;
+      transform: translateX(-50%);
+      color: var(--hint-color);
+      font-size: 0.84rem;
+      font-weight: 600;
+      letter-spacing: 0.015em;
+      text-align: center;
+      pointer-events: none;
+      z-index: 90;
+      white-space: nowrap;
+      transition: opacity 0.65s ease, color var(--transition-speed) ease;
+    }
+
+    .hint.is-hidden {
+      opacity: 0;
+    }
+
+    .update-toast {
+      position: fixed;
+      bottom: calc(max(18px, env(safe-area-inset-bottom)) + 90px);
+      left: 50%;
+      transform: translateX(-50%);
+      appearance: none;
+      border: 2px solid var(--dock-accent-bg);
+      background: var(--ui-menu-bg);
+      color: var(--ui-text);
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 700;
+      padding: 10px 18px;
+      border-radius: 9999px;
+      box-shadow: var(--shadow-ui);
+      cursor: pointer;
+      z-index: 150;
+      white-space: nowrap;
+      transition: transform 0.16s ease, opacity 0.25s ease;
+    }
+
+    .update-toast:hover {
+      transform: translateX(-50%) scale(1.03);
+    }
+
+    .update-toast.hidden {
+      display: none;
+    }
+
+    /* Respect reduced-motion preferences */
+    @media (prefers-reduced-motion: reduce) {
+      .ambient-dot,
+      .music-split-pill.needs-unlock,
+      .music-menu {
+        animation: none;
+      }
+      .shape-bounce.is-bouncing {
+        animation-duration: 0.25s;
+      }
+    }
+  </style>
+</head>
+<body class="mode-newborn">
+  <!-- Floating Top Mode Toggle Bar -->
+  <header id="topBar" class="top-bar" aria-label="Vito Sensory App Mode Controls">
+    <div class="mode-switch-wrapper" role="group" aria-label="Visual Mode Switch">
+      <div class="mode-thumb" aria-hidden="true"></div>
+      <button
+        type="button"
+        id="btnNewborn"
+        class="mode-btn"
+        aria-pressed="true"
+        data-mode="newborn"
+      >
+        Newborn Mode
+      </button>
+      <button
+        type="button"
+        id="btnInfant"
+        class="mode-btn"
+        aria-pressed="false"
+        data-mode="infant"
+      >
+        Infant Mode
+      </button>
+    </div>
+  </header>
+
+  <!-- Subtle Scene Label Toast -->
+  <div id="sceneBadge" class="scene-badge" aria-live="polite"></div>
+
+  <!-- Subtle Top-Right Utility Controls -->
+  <div class="utility-controls">
+    <!-- Install PWA Button (shown only when browser fires beforeinstallprompt) -->
+    <button
+      type="button"
+      id="btnInstall"
+      class="icon-btn hidden"
+      aria-label="Install Vito Sensory App"
+      title="Install app for offline use"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 3v12"></path>
+        <path d="M7 10l5 5 5-5"></path>
+        <path d="M5 20h14"></path>
+      </svg>
+    </button>
+
+    <!-- Global Sound Toggle -->
+    <button
+      type="button"
+      id="btnSound"
+      class="icon-btn"
+      aria-label="Mute sound"
+      aria-pressed="false"
+      title="Sound On/Off"
+    >
+      <svg id="iconSoundOn" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+      </svg>
+      <svg id="iconSoundOff" viewBox="0 0 24 24" aria-hidden="true" style="display: none;">
+        <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
+        <line x1="23" y1="9" x2="17" y2="15"></line>
+        <line x1="17" y1="9" x2="23" y2="15"></line>
+      </svg>
+    </button>
+
+    <!-- Fullscreen Toggle -->
+    <button
+      type="button"
+      id="btnFullscreen"
+      class="icon-btn"
+      aria-label="Enter fullscreen"
+      title="Fullscreen"
+    >
+      <svg id="iconExpand" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M8 3H5a2 2 0 0 0-2 2v3"></path>
+        <path d="M21 8V5a2 2 0 0 0-2-2h-3"></path>
+        <path d="M3 16v3a2 2 0 0 0 2 2h3"></path>
+        <path d="M16 21h3a2 2 0 0 0 2-2v-3"></path>
+      </svg>
+      <svg id="iconCollapse" viewBox="0 0 24 24" aria-hidden="true" style="display: none;">
+        <path d="M8 3v3a2 2 0 0 1-2 2H3"></path>
+        <path d="M21 8h-3a2 2 0 0 1-2-2V3"></path>
+        <path d="M3 16h3a2 2 0 0 1 2 2v3"></path>
+        <path d="M16 21v-3a2 2 0 0 1 2-2h3"></path>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Full-Screen Interactive Sensory Stage -->
+  <main id="stage" aria-label="Vito Sensory App interactive stage">
+    <div id="ambientLayer" aria-hidden="true"></div>
+    <div id="shapesLayer"></div>
+  </main>
+
+  <!-- One-Tap Bottom Controls: Music Picker & Random Visual Generator -->
+  <nav class="bottom-dock" aria-label="Sensory Music and Visual Controls">
+    <div class="music-picker-wrap">
+      <!-- Floating track picker menu -->
+      <div id="musicMenu" class="music-menu hidden" role="menu" aria-label="Background Music Options">
+        <div class="music-menu-header">Sensory Music</div>
+
+        <button type="button" class="track-option" role="menuitemradio" aria-checked="true" data-track="lullaby">
+          <span class="track-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M9 18V5l12-2v13"></path>
+              <circle cx="6" cy="18" r="3"></circle>
+              <circle cx="18" cy="16" r="3"></circle>
+            </svg>
+          </span>
+          <span class="track-copy">
+            <span class="track-name">Lullaby</span>
+            <span class="track-desc">Warm music box &amp; pad</span>
+          </span>
+          <svg class="track-check" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+        </button>
+
+        <button type="button" class="track-option" role="menuitemradio" aria-checked="false" data-track="kalimba">
+          <span class="track-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <rect x="5" y="3" width="14" height="18" rx="4"></rect>
+              <line x1="9" y1="7" x2="9" y2="12"></line>
+              <line x1="12" y1="6" x2="12" y2="14"></line>
+              <line x1="15" y1="7" x2="15" y2="12"></line>
+              <circle cx="12" cy="17.5" r="1.4"></circle>
+            </svg>
+          </span>
+          <span class="track-copy">
+            <span class="track-name">Kalimba</span>
+            <span class="track-desc">Gentle wooden pluck</span>
+          </span>
+          <svg class="track-check" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+        </button>
+
+        <button type="button" class="track-option" role="menuitemradio" aria-checked="false" data-track="twinkle">
+          <span class="track-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <polygon points="12 2.5 14.9 8.6 21.5 9.5 16.7 14.1 17.9 20.6 12 17.5 6.1 20.6 7.3 14.1 2.5 9.5 9.1 8.6 12 2.5"></polygon>
+            </svg>
+          </span>
+          <span class="track-copy">
+            <span class="track-name">Starlight</span>
+            <span class="track-desc">Twinkle, Twinkle melody</span>
+          </span>
+          <svg class="track-check" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+        </button>
+
+        <button type="button" class="track-option" role="menuitemradio" aria-checked="false" data-track="ocean">
+          <span class="track-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M2 12c2-3 4-3 6 0s4 3 6 0 4-3 6 0"></path>
+              <path d="M2 17c2-3 4-3 6 0s4 3 6 0 4-3 6 0"></path>
+              <path d="M2 7c2-3 4-3 6 0s4 3 6 0 4-3 6 0"></path>
+            </svg>
+          </span>
+          <span class="track-copy">
+            <span class="track-name">Ocean</span>
+            <span class="track-desc">Slow breathing waves</span>
+          </span>
+          <svg class="track-check" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+        </button>
+
+        <button type="button" class="track-option" role="menuitemradio" aria-checked="false" data-track="rain">
+          <span class="track-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M6 15h11a4 4 0 0 0 .8-7.9A5.5 5.5 0 0 0 7.2 6 4 4 0 0 0 6 15z"></path>
+              <line x1="8" y1="18" x2="7" y2="21"></line>
+              <line x1="12.5" y1="18" x2="11.5" y2="21"></line>
+              <line x1="17" y1="18" x2="16" y2="21"></line>
+            </svg>
+          </span>
+          <span class="track-copy">
+            <span class="track-name">Soft Rain</span>
+            <span class="track-desc">Cozy rain &amp; droplets</span>
+          </span>
+          <svg class="track-check" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+        </button>
+      </div>
+
+      <!-- Split pill: left toggles playback, right opens style menu -->
+      <div id="musicPill" class="music-split-pill">
+        <button
+          type="button"
+          id="btnMusic"
+          class="music-toggle-btn"
+          aria-pressed="true"
+          aria-label="Toggle background sensory music"
+          title="Play or pause background music"
+        >
+          <svg id="iconMusicOn" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 18V5l12-2v13"></path>
+            <circle cx="6" cy="18" r="3"></circle>
+            <circle cx="18" cy="16" r="3"></circle>
+          </svg>
+          <svg id="iconMusicOff" viewBox="0 0 24 24" aria-hidden="true" style="display: none;">
+            <path d="M9 18V5l12-2v13"></path>
+            <circle cx="6" cy="18" r="3"></circle>
+            <circle cx="18" cy="16" r="3"></circle>
+            <line x1="3" y1="3" x2="21" y2="21"></line>
+          </svg>
+          <span id="musicLabel">Lullaby</span>
+        </button>
+
+        <span class="music-divider" aria-hidden="true"></span>
+
+        <button
+          type="button"
+          id="btnMusicMenu"
+          class="music-caret-btn"
+          aria-haspopup="menu"
+          aria-expanded="false"
+          aria-controls="musicMenu"
+          aria-label="Choose background music style"
+          title="Switch music style"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <polyline points="18 15 12 9 6 15"></polyline>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <button
+      type="button"
+      id="btnRandom"
+      class="dock-btn magic-btn"
+      aria-label="Generate new random sensory visuals"
+      title="Randomly generate fresh visuals"
+    >
+      <svg class="magic-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 3l1.9 5.3L19 10.2l-5.1 1.9L12 17.5l-1.9-5.4L5 10.2l5.1-1.9L12 3z"></path>
+        <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"></path>
+      </svg>
+      <span>New Visuals</span>
+    </button>
+  </nav>
+
+  <!-- Non-blocking Service Worker update notification -->
+  <button type="button" id="updateToast" class="update-toast hidden" aria-live="polite">
+    Update ready — tap to refresh
+  </button>
+
+  <!-- Unobtrusive Bottom Hint -->
+  <div id="hint" class="hint" aria-live="polite">Tap anywhere to start music &amp; play</div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* =========================================================
+         DOM References & Safe Storage Helpers
+         ========================================================= */
+      const topBar = document.getElementById('topBar');
+      const stage = document.getElementById('stage');
+      const ambientLayer = document.getElementById('ambientLayer');
+      const shapesLayer = document.getElementById('shapesLayer');
+      const sceneBadge = document.getElementById('sceneBadge');
+      const btnNewborn = document.getElementById('btnNewborn');
+      const btnInfant = document.getElementById('btnInfant');
+      const btnInstall = document.getElementById('btnInstall');
+      const btnSound = document.getElementById('btnSound');
+      const iconSoundOn = document.getElementById('iconSoundOn');
+      const iconSoundOff = document.getElementById('iconSoundOff');
+      const btnFullscreen = document.getElementById('btnFullscreen');
+      const iconExpand = document.getElementById('iconExpand');
+      const iconCollapse = document.getElementById('iconCollapse');
+      const musicPill = document.getElementById('musicPill');
+      const btnMusic = document.getElementById('btnMusic');
+      const btnMusicMenu = document.getElementById('btnMusicMenu');
+      const musicMenu = document.getElementById('musicMenu');
+      const trackOptionBtns = Array.from(document.querySelectorAll('.track-option'));
+      const iconMusicOn = document.getElementById('iconMusicOn');
+      const iconMusicOff = document.getElementById('iconMusicOff');
+      const musicLabel = document.getElementById('musicLabel');
+      const btnRandom = document.getElementById('btnRandom');
+      const updateToast = document.getElementById('updateToast');
+      const hintEl = document.getElementById('hint');
+      const themeColorMeta = document.getElementById('themeColorMeta');
+
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+
+      const STORAGE_KEYS = {
+        mode: 'vito-sensory-mode',
+        muted: 'vito-sensory-muted',
+        music: 'vito-sensory-music',
+        track: 'vito-sensory-track'
+      };
+
+      function readStoredValue(key) {
+        try {
+          return window.localStorage.getItem(key);
+        } catch (_err) {
+          return null;
+        }
+      }
+
+      function writeStoredValue(key, value) {
+        try {
+          window.localStorage.setItem(key, String(value));
+        } catch (_err) {
+          // Ignore storage quota or private-browsing restrictions
+        }
+      }
+
+      /* =========================================================
+         Configuration, Music Catalog & Application State
+         ========================================================= */
+      const MUSIC_TRACKS = [
+        { id: 'lullaby', label: 'Lullaby' },
+        { id: 'kalimba', label: 'Kalimba' },
+        { id: 'twinkle', label: 'Starlight' },
+        { id: 'ocean', label: 'Ocean' },
+        { id: 'rain', label: 'Soft Rain' }
+      ];
+
+      function isValidTrackId(id) {
+        return MUSIC_TRACKS.some((t) => t.id === id);
+      }
+
+      function getTrackLabel(id) {
+        const match = MUSIC_TRACKS.find((t) => t.id === id);
+        return match ? match.label : 'Lullaby';
+      }
+
+      const prefersReducedMotion = Boolean(
+        window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      );
+
+      // Visual category pools
+      const SHAPE_TYPES = ['moon', 'star', 'circle', 'heart', 'cloud', 'sun', 'flower'];
+      const ANIMAL_TYPES = ['bunny', 'bear', 'duckling', 'kitten', 'owl'];
+      const PLANET_TYPES = ['ringedPlanet', 'stripedPlanet', 'earth', 'craterPlanet'];
+
+      // Curated random scene themes cycled/picked by "New Visuals"
+      const SCENE_THEMES = [
+        { id: 'mixed', label: 'Animals, Planets & Shapes', pools: [ANIMAL_TYPES, PLANET_TYPES, SHAPE_TYPES] },
+        { id: 'animals', label: 'Baby Animal Parade', pools: [ANIMAL_TYPES, ANIMAL_TYPES, ['heart', 'flower', 'sun', 'cloud']] },
+        { id: 'space', label: 'Planets & Stars', pools: [PLANET_TYPES, PLANET_TYPES, ['star', 'moon']] },
+        { id: 'spaceAnimals', label: 'Animals in Space', pools: [ANIMAL_TYPES, PLANET_TYPES, ['star', 'moon']] },
+        { id: 'classic', label: 'Shapes & Sky', pools: [SHAPE_TYPES] }
+      ];
+
+      const LAYOUT_STYLES = ['orbit', 'focus', 'cluster', 'scattered', 'grid'];
+      const MOTION_STYLES = ['drift', 'orbit', 'sway'];
+
+      // Mode-safe subtle background tints
+      const BG_PRESETS = {
+        newborn: ['#050505', '#000000', '#0A0A0D', '#0B0607'],
+        infant: ['#FFFDF5', '#F0F7FF', '#FFF5F7', '#F3FBF4', '#F7F3FF', '#FFF8EE']
+      };
+
+      // C-major pentatonic chimes per visual group (Hz)
+      const CHIME_SCALES = {
+        planet: [392.00, 440.00, 523.25, 587.33, 659.25],     // Warm mellow celestial tones
+        animal: [523.25, 587.33, 659.25, 783.99, 880.00],     // Cheerful sweet mid notes
+        shape:  [659.25, 783.99, 880.00, 1046.50, 1174.66]    // Gentle sparkling upper notes
+      };
+
+      // Color palettes for mode switching
+      const PALETTES = {
+        newborn: {
+          black: '#050505',
+          white: '#FFFFFF',
+          red: '#E60026',
+          redBright: '#FF1E2D'
+        },
+        infant: {
+          yellow: '#FFD400',
+          amber: '#FFA600',
+          blue: '#0066FF',
+          sky: '#38BDF8',
+          red: '#FF2D2D',
+          orange: '#FF7A00',
+          green: '#22C55E',
+          mint: '#10B981',
+          purple: '#8B5CF6',
+          pink: '#FF85A1',
+          cream: '#FFF5E1',
+          white: '#FFFFFF',
+          ink: '#1E293B'
+        }
+      };
+
+      // Warm C -> Am -> F -> G crib-mobile progression
+      const CHORD_PROGRESSIONS = [
+        { pad: [130.81, 196.00, 261.63, 329.63], melody: [523.25, 587.33, 659.25, 783.99, 1046.50] },
+        { pad: [110.00, 164.81, 220.00, 261.63], melody: [440.00, 523.25, 587.33, 659.25, 783.99] },
+        { pad: [174.61, 220.00, 261.63, 329.63], melody: [523.25, 587.33, 659.25, 880.00] },
+        { pad: [196.00, 246.94, 293.66, 392.00], melody: [493.88, 587.33, 783.99, 880.00] }
+      ];
+
+      // Gentle wooden thumb-piano arpeggios (0 = breathing rest)
+      const KALIMBA_PATTERNS = [
+        { bass: 261.63, notes: [523.25, 659.25, 783.99, 523.25, 880.00, 783.99, 659.25, 0] },
+        { bass: 220.00, notes: [440.00, 523.25, 659.25, 440.00, 783.99, 659.25, 523.25, 0] },
+        { bass: 174.61, notes: [349.23, 440.00, 523.25, 698.46, 659.25, 523.25, 440.00, 0] },
+        { bass: 196.00, notes: [392.00, 493.88, 587.33, 783.99, 587.33, 493.88, 587.33, 0] }
+      ];
+
+      // Public-domain "Twinkle, Twinkle, Little Star" in gentle C major
+      const TWINKLE_CHORDS = {
+        C: [130.81, 196.00, 261.63, 329.63],
+        F: [174.61, 220.00, 261.63, 349.23],
+        G: [196.00, 246.94, 293.66, 392.00]
+      };
+      const TWINKLE_SEQUENCE = [
+        { n: 523.25, b: 1, c: 'C' }, { n: 523.25, b: 1 }, { n: 783.99, b: 1 }, { n: 783.99, b: 1 },
+        { n: 880.00, b: 1, c: 'F' }, { n: 880.00, b: 1 }, { n: 783.99, b: 2, c: 'C' },
+        { n: 698.46, b: 1, c: 'F' }, { n: 698.46, b: 1 }, { n: 659.25, b: 1, c: 'C' }, { n: 659.25, b: 1 },
+        { n: 587.33, b: 1, c: 'G' }, { n: 587.33, b: 1 }, { n: 523.25, b: 2, c: 'C' },
+        { n: 783.99, b: 1, c: 'C' }, { n: 783.99, b: 1 }, { n: 698.46, b: 1, c: 'F' }, { n: 698.46, b: 1 },
+        { n: 659.25, b: 1, c: 'C' }, { n: 659.25, b: 1 }, { n: 587.33, b: 2, c: 'G' },
+        { n: 783.99, b: 1, c: 'C' }, { n: 783.99, b: 1 }, { n: 698.46, b: 1, c: 'F' }, { n: 698.46, b: 1 },
+        { n: 659.25, b: 1, c: 'C' }, { n: 659.25, b: 1 }, { n: 587.33, b: 2, c: 'G' },
+        { n: 523.25, b: 1, c: 'C' }, { n: 523.25, b: 1 }, { n: 783.99, b: 1 }, { n: 783.99, b: 1 },
+        { n: 880.00, b: 1, c: 'F' }, { n: 880.00, b: 1 }, { n: 783.99, b: 2, c: 'C' },
+        { n: 698.46, b: 1, c: 'F' }, { n: 698.46, b: 1 }, { n: 659.25, b: 1, c: 'C' }, { n: 659.25, b: 1 },
+        { n: 587.33, b: 1, c: 'G' }, { n: 587.33, b: 1 }, { n: 523.25, b: 2.5, c: 'C' }
+      ];
+      const SEA_CHIME_NOTES = [261.63, 329.63, 392.00, 493.88, 523.25, 587.33];
+      const RAINDROP_NOTES = [523.25, 587.33, 659.25, 698.46, 783.99, 880.00, 1046.50];
+
+      // Runtime state
+      const storedTrack = readStoredValue(STORAGE_KEYS.track);
+      let currentMode = readStoredValue(STORAGE_KEYS.mode) === 'infant' ? 'infant' : 'newborn';
+      let isMuted = readStoredValue(STORAGE_KEYS.muted) === 'true';
+      let isMusicEnabled = readStoredValue(STORAGE_KEYS.music) !== 'false';
+      let currentTrack = isValidTrackId(storedTrack) ? storedTrack : 'lullaby';
+      let isMusicMenuOpen = false;
+      let hasInteracted = false;
+
+      let bgIndex = 0;
+      let currentThemeId = 'mixed';
+      let currentLayout = 'scattered';
+      let currentMotion = 'drift';
+      let clipIdCounter = 1;
+      let shapes = [];
+      let rafId = null;
+      let lastTime = 0;
+      let elapsedSec = 0;
+
+      // UI timers
+      let hintTimer = null;
+      let badgeTimer = null;
+      let magicPopTimer = null;
+
+      // Web Audio graph & music scheduler state
+      let audioCtx = null;
+      let masterGain = null;
+      let musicGain = null;
+      let chimeGain = null;
+      let musicTimerId = null;
+      let musicBeatIndex = 0;
+      let audioUnlocked = false;
+      let unlockListenersAttached = false;
+      let pinkNoiseBuffer = null;
+      let activeAmbientTrack = null;
+      let activeAmbientBed = null;
+
+      // PWA install prompt, wake lock & service worker state
+      let deferredInstallPrompt = null;
+      let wakeLockSentinel = null;
+      let waitingWorker = null;
+      let swRefreshing = false;
+
+      /* =========================================================
+         SVG Utility Helpers
+         ========================================================= */
+      function svgEl(tag, attrs = {}, parent = null) {
+        const node = document.createElementNS(SVG_NS, tag);
+        Object.keys(attrs).forEach((key) => {
+          node.setAttribute(key, String(attrs[key]));
+        });
+        if (parent) parent.appendChild(node);
+        return node;
+      }
+
+      function pickRandom(list) {
+        return list[Math.floor(Math.random() * list.length)];
+      }
+
+      function shuffleArray(arr) {
+        const copy = arr.slice();
+        for (let i = copy.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const temp = copy[i];
+          copy[i] = copy[j];
+          copy[j] = temp;
+        }
+        return copy;
+      }
+
+      function randomBetween(min, max) {
+        return min + Math.random() * (max - min);
+      }
+
+      function getVisualGroup(type) {
+        if (PLANET_TYPES.includes(type)) return 'planet';
+        if (ANIMAL_TYPES.includes(type)) return 'animal';
+        return 'shape';
+      }
+
+      /**
+       * Appends reusable blinking eye pairs (open dots + happy smiling arcs).
+       */
+      function addBlinkingEyes(parent, x1, x2, y, radius = 4.2, strokeWidth = 3.2) {
+        const openGroup = svgEl('g', { class: 'eyes-open' }, parent);
+        svgEl('circle', { cx: x1, cy: y, r: radius, 'data-role': 'eye' }, openGroup);
+        svgEl('circle', { cx: x2, cy: y, r: radius, 'data-role': 'eye' }, openGroup);
+
+        const blinkGroup = svgEl('g', { class: 'eyes-blink' }, parent);
+        const arc = Math.max(radius * 1.15, 4.5);
+        svgEl('path', {
+          d: `M ${x1 - arc} ${y + 1.5} Q ${x1} ${y - arc} ${x1 + arc} ${y + 1.5}`,
+          fill: 'none',
+          'stroke-width': strokeWidth,
+          'stroke-linecap': 'round',
+          'data-role': 'face-stroke'
+        }, blinkGroup);
+        svgEl('path', {
+          d: `M ${x2 - arc} ${y + 1.5} Q ${x2} ${y - arc} ${x2 + arc} ${y + 1.5}`,
+          fill: 'none',
+          'stroke-width': strokeWidth,
+          'stroke-linecap': 'round',
+          'data-role': 'face-stroke'
+        }, blinkGroup);
+      }
+
+      /* =========================================================
+         Inline SVG Builders (16 Sensory Visuals)
+         ========================================================= */
+      function buildVisualSVG(type) {
+        const svg = svgEl('svg', { viewBox: '0 0 120 120', class: 'shape-svg', 'aria-hidden': 'true' });
+
+        if (type === 'moon') {
+          svgEl('path', {
+            d: 'M 81 18 A 46 46 0 1 0 92 89 A 37 37 0 1 1 81 18 Z',
+            'stroke-width': 3.5,
+            'stroke-linejoin': 'round',
+            'data-role': 'body-primary'
+          }, svg);
+          addBlinkingEyes(svg, 34, 51, 52, 4.1, 3.2);
+          svgEl('path', {
+            d: 'M 33 65 Q 42.5 74 52 65',
+            fill: 'none',
+            'stroke-width': 3.8,
+            'stroke-linecap': 'round',
+            'data-role': 'face-stroke'
+          }, svg);
+          svgEl('circle', { cx: 28, cy: 61, r: 4.2, 'data-role': 'cheek' }, svg);
+          svgEl('circle', { cx: 56, cy: 61, r: 4.2, 'data-role': 'cheek' }, svg);
+        } else if (type === 'star') {
+          svgEl('path', {
+            d: 'M 60 12 L 73.5 41.5 L 106 45 L 81.5 67 L 88.5 99 L 60 82.5 L 31.5 99 L 38.5 67 L 14 45 L 46.5 41.5 Z',
+            'stroke-width': 6,
+            'stroke-linejoin': 'round',
+            'data-role': 'star-body'
+          }, svg);
+          svgEl('circle', { cx: 60, cy: 61, r: 13.5, 'data-role': 'accent-white' }, svg);
+          svgEl('circle', { cx: 60, cy: 61, r: 5.5, 'data-role': 'center-dot' }, svg);
+        } else if (type === 'circle') {
+          svgEl('circle', { cx: 60, cy: 60, r: 50, 'data-role': 'ring-1' }, svg);
+          svgEl('circle', { cx: 60, cy: 60, r: 35, 'data-role': 'ring-2' }, svg);
+          svgEl('circle', { cx: 60, cy: 60, r: 21, 'data-role': 'ring-3' }, svg);
+          svgEl('circle', { cx: 60, cy: 60, r: 9, 'data-role': 'ring-4' }, svg);
+        } else if (type === 'heart') {
+          svgEl('path', {
+            d: 'M 60 100 C 56 96, 16 70, 16 42 C 16 25, 29 14, 44 14 C 52 14, 57 19, 60 26 C 63 19, 68 14, 76 14 C 91 14, 104 25, 104 42 C 104 70, 64 96, 60 100 Z',
+            'stroke-width': 4,
+            'stroke-linejoin': 'round',
+            'data-role': 'heart-body'
+          }, svg);
+          svgEl('path', {
+            d: 'M 60 83 C 58 81, 31 63, 31 44 C 31 33, 39 27, 47 27 C 53 27, 57 31, 60 36 C 63 31, 67 27, 73 27 C 81 27, 89 33, 89 44 C 89 63, 62 81, 60 83 Z',
+            'data-role': 'heart-inner'
+          }, svg);
+          addBlinkingEyes(svg, 48, 72, 48, 3.6, 2.8);
+          svgEl('path', {
+            d: 'M 52 57 Q 60 64 68 57',
+            fill: 'none',
+            'stroke-width': 3.2,
+            'stroke-linecap': 'round',
+            'data-role': 'face-stroke'
+          }, svg);
+        } else if (type === 'cloud') {
+          svgEl('path', {
+            d: 'M 28 86 H 92 A 19 19 0 0 0 95 49 A 24 24 0 0 0 51 39 A 18 18 0 0 0 22 54 A 16 16 0 0 0 28 86 Z',
+            'stroke-width': 3.5,
+            'stroke-linejoin': 'round',
+            'data-role': 'cloud-body'
+          }, svg);
+          addBlinkingEyes(svg, 48, 72, 62, 3.8, 3);
+          svgEl('path', {
+            d: 'M 53 71 Q 60 78 67 71',
+            fill: 'none',
+            'stroke-width': 3.3,
+            'stroke-linecap': 'round',
+            'data-role': 'face-stroke'
+          }, svg);
+          svgEl('circle', { cx: 39, cy: 69, r: 4.5, 'data-role': 'cheek' }, svg);
+          svgEl('circle', { cx: 81, cy: 69, r: 4.5, 'data-role': 'cheek' }, svg);
+        } else if (type === 'sun') {
+          // 12 rounded sun rays
+          const raysGroup = svgEl('g', {}, svg);
+          for (let i = 0; i < 12; i++) {
+            const angle = i * 30;
+            svgEl('rect', {
+              x: 54.5,
+              y: 8,
+              width: 11,
+              height: 19,
+              rx: 5.5,
+              transform: `rotate(${angle} 60 60)`,
+              'data-role': i % 2 === 0 ? 'ray-a' : 'ray-b'
+            }, raysGroup);
+          }
+          svgEl('circle', { cx: 60, cy: 60, r: 30, 'stroke-width': 3.5, 'data-role': 'sun-core' }, svg);
+          addBlinkingEyes(svg, 49, 71, 56, 3.8, 3);
+          svgEl('path', {
+            d: 'M 49 66 Q 60 76 71 66',
+            fill: 'none',
+            'stroke-width': 3.6,
+            'stroke-linecap': 'round',
+            'data-role': 'face-stroke'
+          }, svg);
+          svgEl('circle', { cx: 42, cy: 64, r: 4, 'data-role': 'cheek' }, svg);
+          svgEl('circle', { cx: 78, cy: 64, r: 4, 'data-role': 'cheek' }, svg);
+        } else if (type === 'flower') {
+          const petalsGroup = svgEl('g', {}, svg);
+          for (let i = 0; i < 6; i++) {
+            const rad = (i * 60 * Math.PI) / 180;
+            const px = 60 + Math.cos(rad) * 28;
+            const py = 60 + Math.sin(rad) * 28;
+            svgEl('circle', { cx: px, cy: py, r: 19, 'data-role': i % 2 === 0 ? 'petal-a' : 'petal-b' }, petalsGroup);
+          }
+          svgEl('circle', { cx: 60, cy: 60, r: 22, 'stroke-width': 3.2, 'data-role': 'flower-center' }, svg);
+          addBlinkingEyes(svg, 52, 68, 57, 3.2, 2.7);
+          svgEl('path', {
+            d: 'M 52 65 Q 60 72 68 65',
+            fill: 'none',
+            'stroke-width': 3,
+            'stroke-linecap': 'round',
+            'data-role': 'face-stroke'
+          }, svg);
+        } else if (type === 'bunny') {
+          // Tall bunny ears
+          svgEl('ellipse', { cx: 42, cy: 31, rx: 12, ry: 24, transform: 'rotate(-10 42 31)', 'stroke-width': 3.2, 'data-role': 'animal-body' }, svg);
+          svgEl('ellipse', { cx: 78, cy: 31, rx: 12, ry: 24, transform: 'rotate(10 78 31)', 'stroke-width': 3.2, 'data-role': 'animal-body' }, svg);
+          svgEl('ellipse', { cx: 42, cy: 31, rx: 6, ry: 15, transform: 'rotate(-10 42 31)', 'data-role': 'animal-accent' }, svg);
+          svgEl('ellipse', { cx: 78, cy: 31, rx: 6, ry: 15, transform: 'rotate(10 78 31)', 'data-role': 'animal-accent' }, svg);
+          // Round head
+          svgEl('ellipse', { cx: 60, cy: 70, rx: 35, ry: 31, 'stroke-width': 3.5, 'data-role': 'animal-body' }, svg);
+          addBlinkingEyes(svg, 46, 74, 65, 4.2, 3.2);
+          svgEl('circle', { cx: 36, cy: 74, r: 5.5, 'data-role': 'cheek' }, svg);
+          svgEl('circle', { cx: 84, cy: 74, r: 5.5, 'data-role': 'cheek' }, svg);
+          svgEl('path', { d: 'M 55 74 Q 60 79 65 74 Q 60 70 55 74 Z', 'data-role': 'nose' }, svg);
+          svgEl('path', {
+            d: 'M 52 82 Q 56 87 60 82 Q 64 87 68 82',
+            fill: 'none',
+            'stroke-width': 3,
+            'stroke-linecap': 'round',
+            'data-role': 'face-stroke'
+          }, svg);
+        } else if (type === 'bear') {
+          // Round bear ears
+          svgEl('circle', { cx: 29, cy: 36, r: 15, 'stroke-width': 3.2, 'data-role': 'animal-body' }, svg);
+          svgEl('circle', { cx: 91, cy: 36, r: 15, 'stroke-width': 3.2, 'data-role': 'animal-body' }, svg);
+          svgEl('circle', { cx: 29, cy: 36, r: 7.5, 'data-role': 'animal-accent' }, svg);
+          svgEl('circle', { cx: 91, cy: 36, r: 7.5, 'data-role': 'animal-accent' }, svg);
+          // Head & snout
+          svgEl('ellipse', { cx: 60, cy: 65, rx: 39, ry: 35, 'stroke-width': 3.5, 'data-role': 'animal-body' }, svg);
+          svgEl('ellipse', { cx: 60, cy: 76, rx: 17, ry: 13, 'stroke-width': 2.4, 'data-role': 'animal-snout' }, svg);
+          addBlinkingEyes(svg, 44, 76, 59, 4.3, 3.2);
+          svgEl('circle', { cx: 33, cy: 70, r: 5, 'data-role': 'cheek' }, svg);
+          svgEl('circle', { cx: 87, cy: 70, r: 5, 'data-role': 'cheek' }, svg);
+          svgEl('ellipse', { cx: 60, cy: 72, rx: 5.5, ry: 4, 'data-role': 'nose-dark' }, svg);
+          svgEl('path', {
+            d: 'M 53 80 Q 60 86 67 80',
+            fill: 'none',
+            'stroke-width': 3,
+            'stroke-linecap': 'round',
+            'data-role': 'face-stroke'
+          }, svg);
+        } else if (type === 'duckling') {
+          // Cute feather tuft
+          svgEl('path', {
+            d: 'M 54 22 Q 49 10 59 14 Q 63 7 68 18 Q 73 14 70 24 Z',
+            'data-role': 'animal-body'
+          }, svg);
+          // Body & head
+          svgEl('ellipse', { cx: 60, cy: 77, rx: 35, ry: 27, 'stroke-width': 3.5, 'data-role': 'animal-body' }, svg);
+          svgEl('circle', { cx: 60, cy: 46, r: 26, 'stroke-width': 3.5, 'data-role': 'animal-body' }, svg);
+          // Wing
+          svgEl('path', {
+            d: 'M 33 74 Q 42 62 54 74 Q 44 88 33 74 Z',
+            'data-role': 'animal-accent'
+          }, svg);
+          // Beak
+          svgEl('ellipse', { cx: 60, cy: 55, rx: 10.5, ry: 6.5, 'data-role': 'beak' }, svg);
+          svgEl('path', {
+            d: 'M 52 55.5 Q 60 59 68 55.5',
+            fill: 'none',
+            'stroke-width': 2.2,
+            'stroke-linecap': 'round',
+            'data-role': 'beak-line'
+          }, svg);
+          addBlinkingEyes(svg, 49, 71, 42, 3.8, 3);
+          svgEl('circle', { cx: 40, cy: 51, r: 4.5, 'data-role': 'cheek' }, svg);
+          svgEl('circle', { cx: 80, cy: 51, r: 4.5, 'data-role': 'cheek' }, svg);
+        } else if (type === 'kitten') {
+          // Pointy kitten ears
+          svgEl('polygon', { points: '25,52 29,18 53,36', 'stroke-width': 4, 'stroke-linejoin': 'round', 'data-role': 'animal-body' }, svg);
+          svgEl('polygon', { points: '95,52 91,18 67,36', 'stroke-width': 4, 'stroke-linejoin': 'round', 'data-role': 'animal-body' }, svg);
+          svgEl('polygon', { points: '31,45 34,26 48,37', 'data-role': 'animal-accent' }, svg);
+          svgEl('polygon', { points: '89,45 86,26 72,37', 'data-role': 'animal-accent' }, svg);
+          // Head
+          svgEl('ellipse', { cx: 60, cy: 66, rx: 39, ry: 33, 'stroke-width': 3.5, 'data-role': 'animal-body' }, svg);
+          addBlinkingEyes(svg, 44, 76, 61, 4.3, 3.2);
+          svgEl('circle', { cx: 34, cy: 71, r: 4.8, 'data-role': 'cheek' }, svg);
+          svgEl('circle', { cx: 86, cy: 71, r: 4.8, 'data-role': 'cheek' }, svg);
+          // Nose & mouth
+          svgEl('polygon', { points: '55,70 65,70 60,76', 'data-role': 'nose' }, svg);
+          svgEl('path', {
+            d: 'M 51 80 Q 55.5 85 60 79 Q 64.5 85 69 80',
+            fill: 'none',
+            'stroke-width': 3,
+            'stroke-linecap': 'round',
+            'data-role': 'face-stroke'
+          }, svg);
+          // Whiskers
+          svgEl('line', { x1: 18, y1: 68, x2: 33, y2: 71, 'stroke-width': 2.6, 'stroke-linecap': 'round', 'data-role': 'face-stroke' }, svg);
+          svgEl('line', { x1: 18, y1: 77, x2: 33, y2: 76, 'stroke-width': 2.6, 'stroke-linecap': 'round', 'data-role': 'face-stroke' }, svg);
+          svgEl('line', { x1: 102, y1: 68, x2: 87, y2: 71, 'stroke-width': 2.6, 'stroke-linecap': 'round', 'data-role': 'face-stroke' }, svg);
+          svgEl('line', { x1: 102, y1: 77, x2: 87, y2: 76, 'stroke-width': 2.6, 'stroke-linecap': 'round', 'data-role': 'face-stroke' }, svg);
+        } else if (type === 'owl') {
+          // Ear tufts
+          svgEl('polygon', { points: '29,38 24,14 48,29', 'data-role': 'owl-body' }, svg);
+          svgEl('polygon', { points: '91,38 96,14 72,29', 'data-role': 'owl-body' }, svg);
+          // Rounded owl body
+          svgEl('ellipse', { cx: 60, cy: 62, rx: 38, ry: 41, 'stroke-width': 3.5, 'data-role': 'owl-body' }, svg);
+          // Belly patch & wings
+          svgEl('ellipse', { cx: 60, cy: 76, rx: 22, ry: 22, 'data-role': 'owl-belly' }, svg);
+          svgEl('path', { d: 'M 22 58 Q 14 74 28 88 Q 34 72 22 58 Z', 'data-role': 'owl-wing' }, svg);
+          svgEl('path', { d: 'M 98 58 Q 106 74 92 88 Q 86 72 98 58 Z', 'data-role': 'owl-wing' }, svg);
+          // Belly feather scallops
+          svgEl('path', {
+            d: 'M 47 77 Q 51 82 55 77 M 56 77 Q 60 82 64 77 M 65 77 Q 69 82 73 77 M 51 86 Q 56 91 60 86 Q 64 91 69 86',
+            fill: 'none',
+            'stroke-width': 2.5,
+            'stroke-linecap': 'round',
+            'data-role': 'face-stroke'
+          }, svg);
+          // Big eye rings
+          svgEl('circle', { cx: 45, cy: 48, r: 15, 'stroke-width': 3, 'data-role': 'owl-eye-ring' }, svg);
+          svgEl('circle', { cx: 75, cy: 48, r: 15, 'stroke-width': 3, 'data-role': 'owl-eye-ring' }, svg);
+          addBlinkingEyes(svg, 45, 75, 48, 6.2, 3.6);
+          // Cute diamond beak
+          svgEl('polygon', { points: '54,57 66,57 60,67', 'data-role': 'beak' }, svg);
+        } else if (type === 'ringedPlanet') {
+          // Back ring arc behind the planet sphere
+          svgEl('path', {
+            d: 'M 13 76 A 52 16 -20 0 1 107 44',
+            fill: 'none',
+            'stroke-width': 13,
+            'stroke-linecap': 'round',
+            'data-role': 'planet-ring'
+          }, svg);
+          // Planet sphere
+          svgEl('circle', { cx: 60, cy: 60, r: 30, 'stroke-width': 3.5, 'data-role': 'planet-body' }, svg);
+          // Front ring arc wrapping cleanly across the sphere
+          svgEl('path', {
+            d: 'M 107 44 A 52 16 -20 0 1 13 76',
+            fill: 'none',
+            'stroke-width': 11,
+            'stroke-linecap': 'round',
+            'data-role': 'planet-ring-front'
+          }, svg);
+          addBlinkingEyes(svg, 50, 70, 50, 3.6, 2.9);
+          svgEl('path', {
+            d: 'M 52 57 Q 60 63 68 57',
+            fill: 'none',
+            'stroke-width': 3,
+            'stroke-linecap': 'round',
+            'data-role': 'face-stroke'
+          }, svg);
+        } else if (type === 'stripedPlanet') {
+          const clipId = `clip-striped-${clipIdCounter++}`;
+          const defs = svgEl('defs', {}, svg);
+          const clip = svgEl('clipPath', { id: clipId }, defs);
+          svgEl('circle', { cx: 60, cy: 60, r: 42 }, clip);
+
+          // Sphere base
+          svgEl('circle', { cx: 60, cy: 60, r: 42, 'data-role': 'planet-body' }, svg);
+          // Clipped horizontal gas-giant stripes
+          const stripes = svgEl('g', { 'clip-path': `url(#${clipId})` }, svg);
+          svgEl('rect', { x: 12, y: 20, width: 96, height: 14, rx: 7, 'data-role': 'stripe-a' }, stripes);
+          svgEl('rect', { x: 12, y: 44, width: 96, height: 10, rx: 5, 'data-role': 'stripe-b' }, stripes);
+          svgEl('rect', { x: 12, y: 69, width: 96, height: 12, rx: 6, 'data-role': 'stripe-a' }, stripes);
+          svgEl('rect', { x: 12, y: 88, width: 96, height: 14, rx: 7, 'data-role': 'stripe-b' }, stripes);
+          // Crisp outer outline
+          svgEl('circle', { cx: 60, cy: 60, r: 42, fill: 'none', 'stroke-width': 4, 'data-role': 'planet-outline' }, svg);
+          // Clear face badge so eyes & smile always read cleanly
+          svgEl('ellipse', { cx: 60, cy: 59, rx: 22, ry: 17, 'data-role': 'face-plate' }, svg);
+          addBlinkingEyes(svg, 51, 69, 55, 3.6, 2.8);
+          svgEl('path', {
+            d: 'M 52 64 Q 60 70 68 64',
+            fill: 'none',
+            'stroke-width': 3,
+            'stroke-linecap': 'round',
+            'data-role': 'face-stroke'
+          }, svg);
+        } else if (type === 'earth') {
+          const clipId = `clip-earth-${clipIdCounter++}`;
+          const defs = svgEl('defs', {}, svg);
+          const clip = svgEl('clipPath', { id: clipId }, defs);
+          svgEl('circle', { cx: 60, cy: 60, r: 42 }, clip);
+
+          // Ocean sphere
+          svgEl('circle', { cx: 60, cy: 60, r: 42, 'data-role': 'ocean' }, svg);
+          // Bold continents kept near the rim so the happy face stays super crisp
+          const land = svgEl('g', { 'clip-path': `url(#${clipId})` }, svg);
+          svgEl('path', { d: 'M 14 26 Q 36 18 46 38 Q 34 52 18 44 Z', 'data-role': 'land' }, land);
+          svgEl('path', { d: 'M 78 20 Q 104 28 102 52 Q 86 58 76 42 Z', 'data-role': 'land' }, land);
+          svgEl('path', { d: 'M 22 78 Q 42 74 48 96 Q 28 104 16 90 Z', 'data-role': 'land' }, land);
+          svgEl('path', { d: 'M 76 74 Q 98 68 102 92 Q 84 104 72 88 Z', 'data-role': 'land' }, land);
+          svgEl('circle', { cx: 60, cy: 60, r: 42, fill: 'none', 'stroke-width': 4, 'data-role': 'planet-outline' }, svg);
+
+          // Friendly face centered clearly over open ocean
+          svgEl('ellipse', { cx: 60, cy: 59, rx: 21, ry: 16, 'data-role': 'face-plate' }, svg);
+          addBlinkingEyes(svg, 51, 69, 55, 3.6, 2.8);
+          svgEl('path', {
+            d: 'M 52 64 Q 60 70 68 64',
+            fill: 'none',
+            'stroke-width': 3,
+            'stroke-linecap': 'round',
+            'data-role': 'face-stroke'
+          }, svg);
+        } else if (type === 'craterPlanet') {
+          // Orbiting mini-moon
+          svgEl('ellipse', {
+            cx: 60, cy: 60, rx: 52, ry: 22,
+            transform: 'rotate(-24 60 60)',
+            fill: 'none',
+            'stroke-width': 2.2,
+            'stroke-dasharray': '5 6',
+            'data-role': 'orbit-line'
+          }, svg);
+          svgEl('circle', { cx: 102, cy: 36, r: 9, 'stroke-width': 2.5, 'data-role': 'mini-moon' }, svg);
+
+          // Main crater planet
+          svgEl('circle', { cx: 56, cy: 62, r: 36, 'stroke-width': 3.5, 'data-role': 'planet-body' }, svg);
+          svgEl('circle', { cx: 36, cy: 48, r: 6.5, 'data-role': 'crater' }, svg);
+          svgEl('circle', { cx: 74, cy: 74, r: 8, 'data-role': 'crater' }, svg);
+          svgEl('circle', { cx: 40, cy: 79, r: 4.8, 'data-role': 'crater-alt' }, svg);
+          svgEl('circle', { cx: 73, cy: 45, r: 4.2, 'data-role': 'crater-alt' }, svg);
+          addBlinkingEyes(svg, 46, 66, 58, 3.6, 2.9);
+          svgEl('path', {
+            d: 'M 48 67 Q 56 73 64 67',
+            fill: 'none',
+            'stroke-width': 3,
+            'stroke-linecap': 'round',
+            'data-role': 'face-stroke'
+          }, svg);
+        }
+
+        return svg;
+      }
+
+      /* =========================================================
+         Mode-Aware SVG Recoloring (Newborn High-Contrast / Infant Primary)
+         ========================================================= */
+      function setAllFill(svg, role, color) {
+        svg.querySelectorAll(`[data-role="${role}"]`).forEach((el) => el.setAttribute('fill', color));
+      }
+
+      function setAllStroke(svg, role, color) {
+        svg.querySelectorAll(`[data-role="${role}"]`).forEach((el) => el.setAttribute('stroke', color));
+      }
+
+      function setAllOpacity(svg, role, opacity) {
+        svg.querySelectorAll(`[data-role="${role}"]`).forEach((el) => el.setAttribute('opacity', String(opacity)));
+      }
+
+      function applyShapeColors(shape, mode) {
+        const svg = shape.svg;
+        const p = PALETTES[mode];
+        const v = shape.colorVariant;
+
+        if (mode === 'newborn') {
+          // Strict high-contrast black, white, and red palette for newborns
+          setAllFill(svg, 'body-primary', p.white);
+          setAllStroke(svg, 'body-primary', p.white);
+          setAllFill(svg, 'eye', p.black);
+          setAllStroke(svg, 'face-stroke', p.black);
+          setAllFill(svg, 'cheek', p.red);
+          setAllOpacity(svg, 'cheek', 0.88);
+
+          setAllFill(svg, 'star-body', v === 0 ? p.red : p.white);
+          setAllStroke(svg, 'star-body', v === 0 ? p.red : p.white);
+          setAllFill(svg, 'accent-white', v === 0 ? p.white : p.red);
+          setAllFill(svg, 'center-dot', p.black);
+
+          setAllFill(svg, 'ring-1', p.white);
+          setAllFill(svg, 'ring-2', p.black);
+          setAllFill(svg, 'ring-3', p.white);
+          setAllFill(svg, 'ring-4', p.red);
+
+          setAllFill(svg, 'heart-body', p.red);
+          setAllStroke(svg, 'heart-body', p.white);
+          setAllFill(svg, 'heart-inner', p.white);
+
+          setAllFill(svg, 'cloud-body', p.white);
+          setAllStroke(svg, 'cloud-body', p.white);
+
+          setAllFill(svg, 'ray-a', p.red);
+          setAllFill(svg, 'ray-b', p.white);
+          setAllFill(svg, 'sun-core', p.white);
+          setAllStroke(svg, 'sun-core', p.white);
+
+          setAllFill(svg, 'petal-a', p.red);
+          setAllFill(svg, 'petal-b', p.white);
+          setAllFill(svg, 'flower-center', p.white);
+          setAllStroke(svg, 'flower-center', p.black);
+
+          setAllFill(svg, 'animal-body', p.white);
+          setAllStroke(svg, 'animal-body', p.white);
+          setAllFill(svg, 'animal-accent', p.red);
+          setAllFill(svg, 'animal-snout', p.white);
+          setAllStroke(svg, 'animal-snout', p.black);
+          setAllFill(svg, 'nose', p.red);
+          setAllFill(svg, 'nose-dark', p.black);
+          setAllFill(svg, 'beak', p.red);
+          setAllStroke(svg, 'beak-line', p.black);
+
+          setAllFill(svg, 'owl-body', p.white);
+          setAllStroke(svg, 'owl-body', p.white);
+          setAllFill(svg, 'owl-belly', p.white);
+          setAllFill(svg, 'owl-wing', p.red);
+          setAllFill(svg, 'owl-eye-ring', p.white);
+          setAllStroke(svg, 'owl-eye-ring', p.black);
+
+          setAllStroke(svg, 'planet-ring', p.red);
+          setAllStroke(svg, 'planet-ring-front', p.redBright);
+          setAllFill(svg, 'planet-body', p.white);
+          setAllStroke(svg, 'planet-body', p.white);
+          setAllStroke(svg, 'planet-outline', p.white);
+          setAllFill(svg, 'stripe-a', p.red);
+          setAllFill(svg, 'stripe-b', p.black);
+          setAllFill(svg, 'face-plate', p.white);
+          setAllFill(svg, 'ocean', p.white);
+          setAllFill(svg, 'land', v === 0 ? p.red : p.black);
+          setAllStroke(svg, 'orbit-line', p.white);
+          setAllFill(svg, 'mini-moon', p.red);
+          setAllStroke(svg, 'mini-moon', p.white);
+          setAllFill(svg, 'crater', p.red);
+          setAllFill(svg, 'crater-alt', p.black);
+          return;
+        }
+
+        // Infant Mode: vibrant primary & cheerful storybook colors
+        const primarySet = [p.yellow, p.blue, p.red, p.orange, p.green, p.purple];
+        const accent = primarySet[v % primarySet.length];
+        const accent2 = primarySet[(v + 2) % primarySet.length];
+
+        setAllFill(svg, 'body-primary', p.yellow);
+        setAllStroke(svg, 'body-primary', p.amber);
+        setAllFill(svg, 'eye', p.ink);
+        setAllStroke(svg, 'face-stroke', p.ink);
+        setAllFill(svg, 'cheek', p.pink);
+        setAllOpacity(svg, 'cheek', 0.8);
+
+        setAllFill(svg, 'star-body', v % 2 === 0 ? p.yellow : p.orange);
+        setAllStroke(svg, 'star-body', v % 2 === 0 ? p.amber : p.orange);
+        setAllFill(svg, 'accent-white', p.white);
+        setAllFill(svg, 'center-dot', p.red);
+
+        setAllFill(svg, 'ring-1', accent);
+        setAllFill(svg, 'ring-2', p.white);
+        setAllFill(svg, 'ring-3', accent2);
+        setAllFill(svg, 'ring-4', p.yellow);
+
+        setAllFill(svg, 'heart-body', p.red);
+        setAllStroke(svg, 'heart-body', p.red);
+        setAllFill(svg, 'heart-inner', p.pink);
+
+        setAllFill(svg, 'cloud-body', p.sky);
+        setAllStroke(svg, 'cloud-body', p.blue);
+
+        setAllFill(svg, 'ray-a', p.orange);
+        setAllFill(svg, 'ray-b', p.red);
+        setAllFill(svg, 'sun-core', p.yellow);
+        setAllStroke(svg, 'sun-core', p.amber);
+
+        setAllFill(svg, 'petal-a', v % 2 === 0 ? p.blue : p.purple);
+        setAllFill(svg, 'petal-b', v % 2 === 0 ? p.red : p.pink);
+        setAllFill(svg, 'flower-center', p.yellow);
+        setAllStroke(svg, 'flower-center', p.amber);
+
+        if (shape.type === 'duckling') {
+          setAllFill(svg, 'animal-body', p.yellow);
+          setAllStroke(svg, 'animal-body', p.amber);
+          setAllFill(svg, 'animal-accent', p.amber);
+        } else if (shape.type === 'bear') {
+          setAllFill(svg, 'animal-body', '#C68642');
+          setAllStroke(svg, 'animal-body', '#8D5524');
+          setAllFill(svg, 'animal-accent', p.cream);
+        } else if (shape.type === 'kitten') {
+          setAllFill(svg, 'animal-body', v % 2 === 0 ? p.orange : '#CBD5E1');
+          setAllStroke(svg, 'animal-body', v % 2 === 0 ? '#D97706' : '#64748B');
+          setAllFill(svg, 'animal-accent', p.pink);
+        } else {
+          // Bunny
+          setAllFill(svg, 'animal-body', p.cream);
+          setAllStroke(svg, 'animal-body', p.blue);
+          setAllFill(svg, 'animal-accent', p.pink);
+        }
+
+        setAllFill(svg, 'animal-snout', p.cream);
+        setAllStroke(svg, 'animal-snout', p.ink);
+        setAllFill(svg, 'nose', p.pink);
+        setAllFill(svg, 'nose-dark', p.ink);
+        setAllFill(svg, 'beak', p.orange);
+        setAllStroke(svg, 'beak-line', p.ink);
+
+        setAllFill(svg, 'owl-body', v % 2 === 0 ? p.purple : p.blue);
+        setAllStroke(svg, 'owl-body', v % 2 === 0 ? '#6D28D9' : '#0047B3');
+        setAllFill(svg, 'owl-belly', p.cream);
+        setAllFill(svg, 'owl-wing', v % 2 === 0 ? p.sky : p.orange);
+        setAllFill(svg, 'owl-eye-ring', p.white);
+        setAllStroke(svg, 'owl-eye-ring', p.ink);
+
+        setAllStroke(svg, 'planet-ring', p.orange);
+        setAllStroke(svg, 'planet-ring-front', p.yellow);
+        setAllFill(svg, 'planet-body', shape.type === 'craterPlanet' ? p.sky : accent);
+        setAllStroke(svg, 'planet-body', p.white);
+        setAllStroke(svg, 'planet-outline', p.white);
+        setAllFill(svg, 'stripe-a', p.yellow);
+        setAllFill(svg, 'stripe-b', p.orange);
+        setAllFill(svg, 'face-plate', p.white);
+        setAllFill(svg, 'ocean', p.blue);
+        setAllFill(svg, 'land', p.green);
+        setAllStroke(svg, 'orbit-line', p.purple);
+        setAllFill(svg, 'mini-moon', p.yellow);
+        setAllStroke(svg, 'mini-moon', p.amber);
+        setAllFill(svg, 'crater', p.blue);
+        setAllFill(svg, 'crater-alt', p.purple);
+      }
+
+      /* =========================================================
+         Ambient Background Layer & Tint Presets
+         ========================================================= */
+      function applyBackgroundPreset() {
+        const list = BG_PRESETS[currentMode];
+        const bg = list[bgIndex % list.length];
+        document.documentElement.style.backgroundColor = bg;
+        document.body.style.backgroundColor = bg;
+        if (themeColorMeta) {
+          themeColorMeta.setAttribute('content', bg);
+        }
+      }
+
+      function populateAmbientLayer() {
+        ambientLayer.innerHTML = '';
+        const count = window.innerWidth < 600 ? 12 : 20;
+        for (let i = 0; i < count; i++) {
+          const dot = document.createElement('div');
+          dot.className = 'ambient-dot';
+          const size = randomBetween(8, 28);
+          dot.style.width = `${size}px`;
+          dot.style.height = `${size}px`;
+          dot.style.left = `${randomBetween(3, 97)}%`;
+          dot.style.top = `${randomBetween(8, 92)}%`;
+          dot.style.setProperty('--twinkle-dur', `${randomBetween(3.8, 7.2).toFixed(2)}s`);
+          dot.style.setProperty('--twinkle-delay', `${randomBetween(0, 3.5).toFixed(2)}s`);
+          dot.dataset.variant = String(i % 4);
+          ambientLayer.appendChild(dot);
+        }
+        recolorAmbientLayer();
+      }
+
+      function recolorAmbientLayer() {
+        const dots = ambientLayer.querySelectorAll('.ambient-dot');
+        dots.forEach((dot) => {
+          const v = Number(dot.dataset.variant || 0);
+          if (currentMode === 'newborn') {
+            dot.style.backgroundColor = v === 0 ? '#E60026' : '#FFFFFF';
+            dot.style.setProperty('--op-min', '0.06');
+            dot.style.setProperty('--op-max', v === 0 ? '0.26' : '0.22');
+          } else {
+            const colors = ['#FFD400', '#38BDF8', '#FF85A1', '#22C55E'];
+            dot.style.backgroundColor = colors[v % colors.length];
+            dot.style.setProperty('--op-min', '0.12');
+            dot.style.setProperty('--op-max', '0.32');
+          }
+        });
+      }
+
+      /* =========================================================
+         Scene Generation & Spatial Layouts
+         ========================================================= */
+      function getSafeBounds() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const top = Math.max(82, h * 0.11);
+        const bottom = Math.max(96, h * 0.14);
+        const side = Math.max(16, w * 0.03);
+        return {
+          left: side,
+          right: Math.max(side + 120, w - side),
+          top,
+          bottom: Math.max(top + 120, h - bottom),
+          width: w,
+          height: h
+        };
+      }
+
+      function chooseThemeItems(theme, count) {
+        const items = [];
+        for (let i = 0; i < count; i++) {
+          const pool = theme.pools[i % theme.pools.length];
+          let candidate = pickRandom(pool);
+          // Avoid immediate duplicate right next to each other
+          if (items.length > 0 && pool.length > 1 && items.includes(candidate)) {
+            const remaining = pool.filter((t) => !items.includes(t));
+            if (remaining.length > 0) candidate = pickRandom(remaining);
+          }
+          items.push(candidate);
+        }
+        return shuffleArray(items);
+      }
+
+      function computeLayoutPositions(layout, count, sizes) {
+        const bounds = getSafeBounds();
+        const usableW = Math.max(180, bounds.right - bounds.left);
+        const usableH = Math.max(180, bounds.bottom - bounds.top);
+        const cx = bounds.left + usableW / 2;
+        const cy = bounds.top + usableH / 2;
+        const positions = [];
+
+        if (layout === 'orbit') {
+          const rx = Math.min(usableW * 0.36, usableW / 2 - sizes[0] * 0.45);
+          const ry = Math.min(usableH * 0.35, usableH / 2 - sizes[0] * 0.45);
+          const phase = randomBetween(0, Math.PI * 2);
+          for (let i = 0; i < count; i++) {
+            const angle = phase + (i / count) * Math.PI * 2;
+            const s = sizes[i];
+            positions.push({
+              x: cx + Math.cos(angle) * Math.max(60, rx) - s / 2,
+              y: cy + Math.sin(angle) * Math.max(55, ry) - s / 2,
+              orbitAngle: angle,
+              orbitRx: Math.max(45, rx),
+              orbitRy: Math.max(40, ry)
+            });
+          }
+          return positions;
+        }
+
+        if (layout === 'focus') {
+          // One larger hero visual in center with companion shapes around it
+          const heroSize = sizes[0];
+          positions.push({
+            x: cx - heroSize / 2,
+            y: cy - heroSize / 2,
+            orbitAngle: 0,
+            orbitRx: 14,
+            orbitRy: 12
+          });
+          const ringCount = Math.max(1, count - 1);
+          const rx = Math.min(usableW * 0.38, usableW / 2 - 58);
+          const ry = Math.min(usableH * 0.36, usableH / 2 - 58);
+          const start = randomBetween(0, Math.PI * 2);
+          for (let i = 1; i < count; i++) {
+            const angle = start + ((i - 1) / ringCount) * Math.PI * 2;
+            const s = sizes[i];
+            positions.push({
+              x: cx + Math.cos(angle) * Math.max(70, rx) - s / 2,
+              y: cy + Math.sin(angle) * Math.max(65, ry) - s / 2,
+              orbitAngle: angle,
+              orbitRx: Math.max(50, rx * 0.85),
+              orbitRy: Math.max(45, ry * 0.85)
+            });
+          }
+          return positions;
+        }
+
+        if (layout === 'grid') {
+          const cols = bounds.width < 600 ? 2 : Math.ceil(count / 2);
+          const rows = Math.ceil(count / cols);
+          const cellW = usableW / cols;
+          const cellH = usableH / rows;
+          for (let i = 0; i < count; i++) {
+            const col = i % cols;
+            const row = Math.floor(i / cols);
+            const s = sizes[i];
+            const jx = randomBetween(-cellW * 0.14, cellW * 0.14);
+            const jy = randomBetween(-cellH * 0.14, cellH * 0.14);
+            positions.push({
+              x: bounds.left + cellW * (col + 0.5) - s / 2 + jx,
+              y: bounds.top + cellH * (row + 0.5) - s / 2 + jy,
+              orbitAngle: i * 1.1,
+              orbitRx: 18,
+              orbitRy: 16
+            });
+          }
+          return positions;
+        }
+
+        // 'cluster' and 'scattered': non-overlapping organic placement
+        const spreadFactor = layout === 'cluster' ? 0.58 : 0.96;
+        for (let i = 0; i < count; i++) {
+          const s = sizes[i];
+          let chosenX = cx - s / 2;
+          let chosenY = cy - s / 2;
+          for (let attempt = 0; attempt < 40; attempt++) {
+            const halfW = (usableW * spreadFactor) / 2;
+            const halfH = (usableH * spreadFactor) / 2;
+            const candX = cx + randomBetween(-halfW, halfW) - s / 2;
+            const candY = cy + randomBetween(-halfH, halfH) - s / 2;
+            const clampedX = Math.max(bounds.left, Math.min(bounds.right - s, candX));
+            const clampedY = Math.max(bounds.top, Math.min(bounds.bottom - s, candY));
+
+            const overlaps = positions.some((other, idx) => {
+              const os = sizes[idx];
+              const dx = (clampedX + s / 2) - (other.x + os / 2);
+              const dy = (clampedY + s / 2) - (other.y + os / 2);
+              return Math.hypot(dx, dy) < (s + os) * 0.44;
+            });
+
+            chosenX = clampedX;
+            chosenY = clampedY;
+            if (!overlaps) break;
+          }
+          positions.push({
+            x: chosenX,
+            y: chosenY,
+            orbitAngle: randomBetween(0, Math.PI * 2),
+            orbitRx: 20,
+            orbitRy: 18
+          });
+        }
+        return positions;
+      }
+
+      function showSceneBadge(text) {
+        if (badgeTimer) window.clearTimeout(badgeTimer);
+        sceneBadge.textContent = text;
+        sceneBadge.classList.add('is-visible');
+        badgeTimer = window.setTimeout(() => {
+          sceneBadge.classList.remove('is-visible');
+        }, 2300);
+      }
+
+      function buildScene(theme, layout, motion, animateEntrance = true) {
+        shapesLayer.innerHTML = '';
+        shapes = [];
+        currentThemeId = theme.id;
+        currentLayout = layout;
+        currentMotion = motion;
+
+        const isCompact = window.innerWidth < 600;
+        const count = layout === 'focus'
+          ? (isCompact ? 5 : 6)
+          : (isCompact ? Math.floor(randomBetween(5, 7)) : Math.floor(randomBetween(6, 9)));
+
+        const types = chooseThemeItems(theme, count);
+        const minBase = Math.min(window.innerWidth, window.innerHeight);
+        const sizes = types.map((_t, idx) => {
+          if (layout === 'focus' && idx === 0) {
+            return Math.round(Math.max(122, Math.min(220, minBase * 0.31)));
+          }
+          const base = Math.max(82, Math.min(156, minBase * 0.21));
+          return Math.round(base * randomBetween(0.86, 1.16));
+        });
+
+        const placements = computeLayoutPositions(layout, count, sizes);
+        const bounds = getSafeBounds();
+
+        types.forEach((type, i) => {
+          const size = sizes[i];
+          const place = placements[i];
+          const clampedX = Math.max(bounds.left, Math.min(bounds.right - size, place.x));
+          const clampedY = Math.max(bounds.top, Math.min(bounds.bottom - size, place.y));
+
+          const wrapper = document.createElement('div');
+          wrapper.className = 'shape-wrapper';
+          wrapper.style.width = `${size}px`;
+          wrapper.style.height = `${size}px`;
+          wrapper.setAttribute('role', 'button');
+          wrapper.setAttribute('tabindex', '0');
+          wrapper.setAttribute('aria-label', `Tap ${type.replace(/([A-Z])/g, ' $1').toLowerCase()}`);
+
+          const enterEl = document.createElement('div');
+          enterEl.className = 'shape-enter';
+          if (animateEntrance && !prefersReducedMotion) {
+            enterEl.classList.add('is-entering');
+            enterEl.style.animationDelay = `${i * 45}ms`;
+          }
+
+          const bounceEl = document.createElement('div');
+          bounceEl.className = 'shape-bounce';
+
+          const svg = buildVisualSVG(type);
+          bounceEl.appendChild(svg);
+          enterEl.appendChild(bounceEl);
+          wrapper.appendChild(enterEl);
+          shapesLayer.appendChild(wrapper);
+
+          const speed = randomBetween(14, 28);
+          const angle = randomBetween(0, Math.PI * 2);
+
+          const shape = {
+            type,
+            group: getVisualGroup(type),
+            colorVariant: Math.floor(Math.random() * 6),
+            wrapper,
+            bounceEl,
+            svg,
+            size,
+            x: clampedX,
+            y: clampedY,
+            anchorX: clampedX,
+            anchorY: clampedY,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            rotation: randomBetween(-8, 8),
+            rotSpeed: randomBetween(-6, 6),
+            swayPhase: randomBetween(0, Math.PI * 2),
+            swayAmpX: randomBetween(14, 30),
+            swayAmpY: randomBetween(14, 28),
+            swaySpeed: randomBetween(0.42, 0.78),
+            orbitAngle: place.orbitAngle,
+            orbitRx: place.orbitRx,
+            orbitRy: place.orbitRy,
+            orbitSpeed: (i % 2 === 0 ? 1 : -1) * randomBetween(0.14, 0.24),
+            blinkTimer: null
+          };
+
+          applyShapeColors(shape, currentMode);
+          wrapper.style.transform = `translate3d(${shape.x}px, ${shape.y}px, 0) rotate(${shape.rotation}deg)`;
+
+          wrapper.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            handleShapeTap(shape, e.clientX, e.clientY);
+          });
+
+          wrapper.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleShapeTap(shape, shape.x + shape.size / 2, shape.y + shape.size / 2);
+            }
+          });
+
+          shapes.push(shape);
+        });
+      }
+
+      function generateRandomVisuals() {
+        markInteracted();
+        unlockAudioFromGesture();
+
+        // Pick fresh theme & layout avoiding immediate repetition
+        const nextThemes = SCENE_THEMES.filter((t) => t.id !== currentThemeId);
+        const theme = pickRandom(nextThemes.length > 0 ? nextThemes : SCENE_THEMES);
+
+        const nextLayouts = LAYOUT_STYLES.filter((l) => l !== currentLayout);
+        const layout = pickRandom(nextLayouts.length > 0 ? nextLayouts : LAYOUT_STYLES);
+
+        const motion = layout === 'orbit' ? 'orbit' : pickRandom(MOTION_STYLES);
+
+        bgIndex += 1;
+        applyBackgroundPreset();
+        populateAmbientLayer();
+        buildScene(theme, layout, motion, true);
+        showSceneBadge(theme.label);
+
+        // Tactile icon sparkle pop + soft arpeggio flourish
+        btnRandom.classList.remove('is-popping');
+        void btnRandom.offsetWidth;
+        btnRandom.classList.add('is-popping');
+        if (magicPopTimer) window.clearTimeout(magicPopTimer);
+        magicPopTimer = window.setTimeout(() => btnRandom.classList.remove('is-popping'), 540);
+
+        playMagicFlourish();
+      }
+
+      /* =========================================================
+         Tap Interaction, Ripples & Animation Loop
+         ========================================================= */
+      function spawnRipple(x, y, size = 120, subtle = false) {
+        const ripple = document.createElement('div');
+        ripple.className = subtle ? 'ripple subtle' : 'ripple';
+        ripple.style.left = `${x}px`;
+        ripple.style.top = `${y}px`;
+        ripple.style.width = `${size}px`;
+        ripple.style.height = `${size}px`;
+        stage.appendChild(ripple);
+        window.setTimeout(() => ripple.remove(), 950);
+      }
+
+      function handleShapeTap(shape, clientX, clientY) {
+        markInteracted();
+        unlockAudioFromGesture();
+        playChime(shape.group);
+
+        // Re-trigger smooth squash-and-stretch bounce cleanly
+        shape.bounceEl.classList.remove('is-bouncing');
+        void shape.bounceEl.offsetWidth;
+        shape.bounceEl.classList.add('is-bouncing');
+
+        // Happy eye blink for smiling characters
+        shape.wrapper.classList.add('is-blinking');
+        if (shape.blinkTimer) window.clearTimeout(shape.blinkTimer);
+        shape.blinkTimer = window.setTimeout(() => {
+          shape.wrapper.classList.remove('is-blinking');
+        }, 420);
+
+        // Subtle ripple at tap point
+        spawnRipple(clientX, clientY, Math.max(85, shape.size * 0.9), false);
+
+        // Tiny playful drift nudge away from tap finger
+        if (currentMotion === 'drift') {
+          const cx = shape.x + shape.size / 2;
+          const cy = shape.y + shape.size / 2;
+          const dx = cx - clientX;
+          const dy = cy - clientY;
+          const len = Math.hypot(dx, dy) || 1;
+          shape.vx = Math.max(-42, Math.min(42, shape.vx + (dx / len) * 14));
+          shape.vy = Math.max(-42, Math.min(42, shape.vy + (dy / len) * 14));
+        }
+      }
+
+      function animate(timestamp) {
+        if (!lastTime) lastTime = timestamp;
+        const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+        lastTime = timestamp;
+
+        if (!prefersReducedMotion) {
+          elapsedSec += dt;
+          const bounds = getSafeBounds();
+          const cx = (bounds.left + bounds.right) / 2;
+          const cy = (bounds.top + bounds.bottom) / 2;
+
+          shapes.forEach((shape, idx) => {
+            if (currentMotion === 'orbit' && currentLayout === 'orbit') {
+              shape.orbitAngle += shape.orbitSpeed * dt;
+              const targetX = cx + Math.cos(shape.orbitAngle) * shape.orbitRx - shape.size / 2;
+              const targetY = cy + Math.sin(shape.orbitAngle) * shape.orbitRy - shape.size / 2;
+              shape.x += (targetX - shape.x) * Math.min(1, dt * 4);
+              shape.y += (targetY - shape.y) * Math.min(1, dt * 4);
+              shape.rotation = Math.sin(elapsedSec * 0.7 + idx) * 6;
+            } else if (currentMotion === 'sway' || (currentMotion === 'orbit' && currentLayout !== 'orbit')) {
+              const t = elapsedSec * shape.swaySpeed + shape.swayPhase;
+              const targetX = shape.anchorX + Math.sin(t) * shape.swayAmpX;
+              const targetY = shape.anchorY + Math.cos(t * 0.85) * shape.swayAmpY;
+              shape.x = Math.max(bounds.left, Math.min(bounds.right - shape.size, targetX));
+              shape.y = Math.max(bounds.top, Math.min(bounds.bottom - shape.size, targetY));
+              shape.rotation = Math.sin(t * 0.65) * 7;
+            } else {
+              // Gentle bouncing DVD-style drift inside safe screen bounds
+              shape.x += shape.vx * dt;
+              shape.y += shape.vy * dt;
+              shape.rotation += shape.rotSpeed * dt;
+
+              if (shape.x < bounds.left) {
+                shape.x = bounds.left;
+                shape.vx = Math.abs(shape.vx);
+              } else if (shape.x + shape.size > bounds.right) {
+                shape.x = Math.max(bounds.left, bounds.right - shape.size);
+                shape.vx = -Math.abs(shape.vx);
+              }
+
+              if (shape.y < bounds.top) {
+                shape.y = bounds.top;
+                shape.vy = Math.abs(shape.vy);
+              } else if (shape.y + shape.size > bounds.bottom) {
+                shape.y = Math.max(bounds.top, bounds.bottom - shape.size);
+                shape.vy = -Math.abs(shape.vy);
+              }
+
+              // Slowly calm down velocity after a tap nudge
+              const speed = Math.hypot(shape.vx, shape.vy);
+              if (speed > 28) {
+                shape.vx *= 0.992;
+                shape.vy *= 0.992;
+              }
+            }
+
+            shape.wrapper.style.transform = `translate3d(${shape.x}px, ${shape.y}px, 0) rotate(${shape.rotation}deg)`;
+          });
+        }
+
+        rafId = window.requestAnimationFrame(animate);
+      }
+
+      /* =========================================================
+         Baby-Safe Web Audio Engine (Zero External Audio Files)
+         ========================================================= */
+      function ensureAudioContext() {
+        if (!audioCtx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return null;
+          try {
+            audioCtx = new AudioCtx();
+
+            // Dynamics compressor prevents harsh clipping if baby taps everything at once
+            const compressor = audioCtx.createDynamicsCompressor();
+            compressor.threshold.setValueAtTime(-20, audioCtx.currentTime);
+            compressor.knee.setValueAtTime(18, audioCtx.currentTime);
+            compressor.ratio.setValueAtTime(5, audioCtx.currentTime);
+
+            // Master baby-safe lowpass filter
+            const masterFilter = audioCtx.createBiquadFilter();
+            masterFilter.type = 'lowpass';
+            masterFilter.frequency.setValueAtTime(2800, audioCtx.currentTime);
+
+            masterGain = audioCtx.createGain();
+            musicGain = audioCtx.createGain();
+            chimeGain = audioCtx.createGain();
+
+            musicGain.connect(masterGain);
+            chimeGain.connect(masterGain);
+            masterGain.connect(masterFilter);
+            masterFilter.connect(compressor);
+            compressor.connect(audioCtx.destination);
+
+            syncGainLevels();
+          } catch (_err) {
+            return null;
+          }
+        }
+
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().then(() => {
+            if (audioCtx && audioCtx.state === 'running') {
+              audioUnlocked = true;
+              updateMusicUI();
+              if (isMusicEnabled && !isMuted && document.visibilityState === 'visible') {
+                startMusicScheduler();
+              }
+            }
+          }).catch(() => {});
+        } else if (audioCtx.state === 'running') {
+          audioUnlocked = true;
+        }
+
+        return audioCtx;
+      }
+
+      function syncGainLevels() {
+        if (!audioCtx || !masterGain || !musicGain || !chimeGain) return;
+        const now = audioCtx.currentTime;
+        masterGain.gain.setTargetAtTime(isMuted ? 0.0001 : 0.85, now, 0.08);
+        musicGain.gain.setTargetAtTime(isMusicEnabled && !isMuted ? 0.24 : 0.0001, now, 0.14);
+        chimeGain.gain.setTargetAtTime(isMuted ? 0.0001 : 0.42, now, 0.05);
+      }
+
+      function playChime(group = 'shape') {
+        if (isMuted) return;
+        const ctx = ensureAudioContext();
+        if (!ctx || !chimeGain || ctx.state !== 'running') return;
+
+        try {
+          const notes = CHIME_SCALES[group] || CHIME_SCALES.shape;
+          const freq = pickRandom(notes);
+          const now = ctx.currentTime;
+          const dur = group === 'planet' ? 1.8 : 1.35;
+
+          const osc = ctx.createOscillator();
+          const overtone = ctx.createOscillator();
+          const env = ctx.createGain();
+          const overEnv = ctx.createGain();
+
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+
+          overtone.type = 'sine';
+          overtone.frequency.setValueAtTime(freq * 2, now);
+
+          env.gain.setValueAtTime(0.0001, now);
+          env.gain.linearRampToValueAtTime(0.32, now + 0.016);
+          env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+          overEnv.gain.setValueAtTime(0.0001, now);
+          overEnv.gain.linearRampToValueAtTime(0.07, now + 0.012);
+          overEnv.gain.exponentialRampToValueAtTime(0.0001, now + dur * 0.52);
+
+          osc.connect(env);
+          overtone.connect(overEnv);
+          env.connect(chimeGain);
+          overEnv.connect(chimeGain);
+
+          osc.start(now);
+          overtone.start(now);
+          osc.stop(now + dur + 0.05);
+          overtone.stop(now + dur * 0.58);
+        } catch (_err) {
+          // Ignore rare audio scheduling glitches
+        }
+      }
+
+      function playSoftHushChime() {
+        if (isMuted) return;
+        const ctx = ensureAudioContext();
+        if (!ctx || !chimeGain || ctx.state !== 'running') return;
+        try {
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const env = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(pickRandom([392.00, 440.00, 523.25]), now);
+          env.gain.setValueAtTime(0.0001, now);
+          env.gain.linearRampToValueAtTime(0.08, now + 0.02);
+          env.gain.exponentialRampToValueAtTime(0.0001, now + 0.7);
+          osc.connect(env);
+          env.connect(chimeGain);
+          osc.start(now);
+          osc.stop(now + 0.74);
+        } catch (_err) {
+          // Ignore
+        }
+      }
+
+      function playMagicFlourish() {
+        if (isMuted) return;
+        const ctx = ensureAudioContext();
+        if (!ctx || !chimeGain || ctx.state !== 'running') return;
+        const arp = [523.25, 659.25, 783.99, 1046.50];
+        arp.forEach((freq, idx) => {
+          try {
+            const start = ctx.currentTime + idx * 0.065;
+            const osc = ctx.createOscillator();
+            const env = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, start);
+            env.gain.setValueAtTime(0.0001, start);
+            env.gain.linearRampToValueAtTime(0.14, start + 0.015);
+            env.gain.exponentialRampToValueAtTime(0.0001, start + 0.85);
+            osc.connect(env);
+            env.connect(chimeGain);
+            osc.start(start);
+            osc.stop(start + 0.9);
+          } catch (_err) {
+            // Ignore
+          }
+        });
+      }
+
+      /* =========================================================
+         Selectable Background Music Engine (5 Offline Soundscapes)
+         ========================================================= */
+      function playAmbientChord(freqs, durationSec = 4.6) {
+        if (!audioCtx || !musicGain || isMuted || !isMusicEnabled) return;
+        const now = audioCtx.currentTime;
+        const isNewborn = currentMode === 'newborn';
+
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(isNewborn ? 680 : 1020, now);
+        filter.connect(musicGain);
+
+        freqs.forEach((freq) => {
+          try {
+            const osc = audioCtx.createOscillator();
+            const env = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now);
+
+            env.gain.setValueAtTime(0.0001, now);
+            env.gain.linearRampToValueAtTime(0.095, now + Math.min(1.3, durationSec * 0.28));
+            env.gain.exponentialRampToValueAtTime(0.0001, now + durationSec + 0.9);
+
+            osc.connect(env);
+            env.connect(filter);
+            osc.start(now);
+            osc.stop(now + durationSec + 1.0);
+          } catch (_err) {
+            // Ignore
+          }
+        });
+
+        window.setTimeout(() => {
+          try { filter.disconnect(); } catch (_ignore) {}
+        }, Math.ceil((durationSec + 1.3) * 1000));
+      }
+
+      function playMelodyNote(freq, delaySec = 0, gainLevel = 0.2) {
+        if (!audioCtx || !musicGain || isMuted || !isMusicEnabled) return;
+        try {
+          const start = audioCtx.currentTime + delaySec;
+          const dur = currentMode === 'newborn' ? 1.85 : 1.45;
+          const osc = audioCtx.createOscillator();
+          const env = audioCtx.createGain();
+
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, start);
+
+          env.gain.setValueAtTime(0.0001, start);
+          env.gain.linearRampToValueAtTime(gainLevel, start + 0.03);
+          env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+          osc.connect(env);
+          env.connect(musicGain);
+          osc.start(start);
+          osc.stop(start + dur + 0.05);
+        } catch (_err) {
+          // Ignore
+        }
+      }
+
+      function getPinkNoiseBuffer(ctx) {
+        if (pinkNoiseBuffer && pinkNoiseBuffer.sampleRate === ctx.sampleRate) {
+          return pinkNoiseBuffer;
+        }
+        try {
+          const length = ctx.sampleRate * 4;
+          const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+
+          for (let i = 0; i < length; i++) {
+            const white = Math.random() * 2 - 1;
+            b0 = 0.99886 * b0 + white * 0.0555179;
+            b1 = 0.99332 * b1 + white * 0.0750759;
+            b2 = 0.96900 * b2 + white * 0.1538520;
+            b3 = 0.86650 * b3 + white * 0.3104856;
+            b4 = 0.55000 * b4 + white * 0.5329522;
+            b5 = -0.7616 * b5 - white * 0.0168980;
+            data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.06;
+            b6 = white * 0.115926;
+          }
+
+          // Crossfade the tiny loop seam so the 4-second loop is seamless
+          const fadeSamples = Math.min(2400, Math.floor(length * 0.03));
+          for (let i = 0; i < fadeSamples; i++) {
+            const t = i / fadeSamples;
+            data[i] = data[i] * t + data[length - fadeSamples + i] * (1 - t);
+          }
+
+          pinkNoiseBuffer = buffer;
+          return buffer;
+        } catch (_err) {
+          return null;
+        }
+      }
+
+      function stopAmbientBed() {
+        const bed = activeAmbientBed;
+        activeAmbientBed = null;
+        activeAmbientTrack = null;
+        if (!bed) return;
+
+        try {
+          if (audioCtx && bed.gain) {
+            const now = audioCtx.currentTime;
+            bed.gain.gain.cancelScheduledValues(now);
+            bed.gain.gain.setTargetAtTime(0.0001, now, 0.12);
+          }
+          window.setTimeout(() => {
+            bed.sources.forEach((src) => {
+              try { src.stop(); } catch (_ignore) {}
+              try { src.disconnect(); } catch (_ignore) {}
+            });
+            bed.nodes.forEach((node) => {
+              try { node.disconnect(); } catch (_ignore) {}
+            });
+          }, 520);
+        } catch (_err) {
+          // Safe cleanup fallback
+        }
+      }
+
+      function ensureAmbientBed(track) {
+        if (!audioCtx || !musicGain || isMuted || !isMusicEnabled) return;
+        if (track !== 'ocean' && track !== 'rain') {
+          stopAmbientBed();
+          return;
+        }
+        if (activeAmbientTrack === track && activeAmbientBed) {
+          retuneAmbientBed();
+          return;
+        }
+
+        stopAmbientBed();
+        const buffer = getPinkNoiseBuffer(audioCtx);
+        if (!buffer) return;
+
+        try {
+          const now = audioCtx.currentTime;
+          const isNewborn = currentMode === 'newborn';
+          const source = audioCtx.createBufferSource();
+          source.buffer = buffer;
+          source.loop = true;
+
+          const bedGain = audioCtx.createGain();
+          bedGain.gain.setValueAtTime(0.0001, now);
+
+          const sources = [source];
+          const nodes = [bedGain];
+
+          if (track === 'ocean') {
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(isNewborn ? 390 : 520, now);
+            filter.Q.setValueAtTime(0.85, now);
+
+            const surfGain = audioCtx.createGain();
+            surfGain.gain.setValueAtTime(1.15, now);
+
+            const filterLfo = audioCtx.createOscillator();
+            const filterLfoDepth = audioCtx.createGain();
+            filterLfo.type = 'sine';
+            filterLfo.frequency.setValueAtTime(0.105, now);
+            filterLfoDepth.gain.setValueAtTime(isNewborn ? 190 : 250, now);
+            filterLfo.connect(filterLfoDepth);
+            filterLfoDepth.connect(filter.frequency);
+
+            const ampLfo = audioCtx.createOscillator();
+            const ampLfoDepth = audioCtx.createGain();
+            ampLfo.type = 'sine';
+            ampLfo.frequency.setValueAtTime(0.105, now);
+            ampLfoDepth.gain.setValueAtTime(0.5, now);
+            ampLfo.connect(ampLfoDepth);
+            ampLfoDepth.connect(surfGain.gain);
+
+            source.connect(filter);
+            filter.connect(surfGain);
+            surfGain.connect(bedGain);
+            bedGain.connect(musicGain);
+
+            bedGain.gain.linearRampToValueAtTime(1.0, now + 1.2);
+            source.start(now);
+            filterLfo.start(now);
+            ampLfo.start(now);
+
+            sources.push(filterLfo, ampLfo);
+            nodes.push(filter, surfGain, filterLfoDepth, ampLfoDepth);
+            activeAmbientBed = { track, gain: bedGain, filter, sources, nodes };
+          } else {
+            const hp = audioCtx.createBiquadFilter();
+            hp.type = 'highpass';
+            hp.frequency.setValueAtTime(170, now);
+
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(isNewborn ? 1320 : 1850, now);
+            filter.Q.setValueAtTime(0.5, now);
+
+            source.connect(hp);
+            hp.connect(filter);
+            filter.connect(bedGain);
+            bedGain.connect(musicGain);
+
+            bedGain.gain.linearRampToValueAtTime(1.08, now + 0.9);
+            source.start(now);
+
+            nodes.push(hp, filter);
+            activeAmbientBed = { track, gain: bedGain, filter, sources, nodes };
+          }
+
+          activeAmbientTrack = track;
+        } catch (_err) {
+          activeAmbientTrack = null;
+          activeAmbientBed = null;
+        }
+      }
+
+      function retuneAmbientBed() {
+        if (!audioCtx || !activeAmbientBed || !activeAmbientBed.filter) return;
+        const isNewborn = currentMode === 'newborn';
+        const targetFreq = activeAmbientTrack === 'ocean'
+          ? (isNewborn ? 390 : 520)
+          : (isNewborn ? 1320 : 1850);
+        activeAmbientBed.filter.frequency.setTargetAtTime(targetFreq, audioCtx.currentTime, 0.35);
+      }
+
+      function playKalimbaNote(freq, gainLevel = 0.25, isBass = false) {
+        if (!audioCtx || !musicGain || isMuted || !isMusicEnabled) return;
+        try {
+          const now = audioCtx.currentTime;
+          const isNewborn = currentMode === 'newborn';
+          const dur = isBass ? 1.5 : (isNewborn ? 1.35 : 1.05);
+
+          const filter = audioCtx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(isNewborn ? 1600 : 2400, now);
+          filter.connect(musicGain);
+
+          const osc = audioCtx.createOscillator();
+          const env = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          env.gain.setValueAtTime(0.0001, now);
+          env.gain.linearRampToValueAtTime(gainLevel, now + 0.012);
+          env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          osc.connect(env);
+          env.connect(filter);
+          osc.start(now);
+          osc.stop(now + dur + 0.05);
+
+          const wood = audioCtx.createOscillator();
+          const woodEnv = audioCtx.createGain();
+          wood.type = 'triangle';
+          wood.frequency.setValueAtTime(freq * (isBass ? 2 : 3.01), now);
+          woodEnv.gain.setValueAtTime(0.0001, now);
+          woodEnv.gain.linearRampToValueAtTime(gainLevel * 0.14, now + 0.008);
+          woodEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+          wood.connect(woodEnv);
+          woodEnv.connect(filter);
+          wood.start(now);
+          wood.stop(now + 0.14);
+
+          window.setTimeout(() => {
+            try { filter.disconnect(); } catch (_ignore) {}
+          }, Math.ceil((dur + 0.2) * 1000));
+        } catch (_err) {
+          // Ignore
+        }
+      }
+
+      function playCelestaNote(freq, durationSec = 1.6, gainLevel = 0.25) {
+        if (!audioCtx || !musicGain || isMuted || !isMusicEnabled) return;
+        try {
+          const now = audioCtx.currentTime;
+          const isNewborn = currentMode === 'newborn';
+
+          const filter = audioCtx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(isNewborn ? 1850 : 2800, now);
+          filter.connect(musicGain);
+
+          const osc = audioCtx.createOscillator();
+          const env = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          env.gain.setValueAtTime(0.0001, now);
+          env.gain.linearRampToValueAtTime(gainLevel, now + 0.018);
+          env.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+          osc.connect(env);
+          env.connect(filter);
+          osc.start(now);
+          osc.stop(now + durationSec + 0.05);
+
+          const shimmer = audioCtx.createOscillator();
+          const shimmerEnv = audioCtx.createGain();
+          shimmer.type = 'sine';
+          shimmer.frequency.setValueAtTime(freq * 2, now);
+          shimmerEnv.gain.setValueAtTime(0.0001, now);
+          shimmerEnv.gain.linearRampToValueAtTime(gainLevel * 0.16, now + 0.012);
+          shimmerEnv.gain.exponentialRampToValueAtTime(0.0001, now + durationSec * 0.55);
+          shimmer.connect(shimmerEnv);
+          shimmerEnv.connect(filter);
+          shimmer.start(now);
+          shimmer.stop(now + durationSec * 0.6);
+
+          window.setTimeout(() => {
+            try { filter.disconnect(); } catch (_ignore) {}
+          }, Math.ceil((durationSec + 0.25) * 1000));
+        } catch (_err) {
+          // Ignore
+        }
+      }
+
+      function playRaindrop(freq, gainLevel = 0.14) {
+        if (!audioCtx || !musicGain || isMuted || !isMusicEnabled) return;
+        try {
+          const now = audioCtx.currentTime;
+          const dur = 0.45 + Math.random() * 0.35;
+          const osc = audioCtx.createOscillator();
+          const env = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq * 1.04, now);
+          osc.frequency.exponentialRampToValueAtTime(freq, now + 0.032);
+          env.gain.setValueAtTime(0.0001, now);
+          env.gain.linearRampToValueAtTime(gainLevel, now + 0.012);
+          env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          osc.connect(env);
+          env.connect(musicGain);
+          osc.start(now);
+          osc.stop(now + dur + 0.05);
+          osc.onended = () => {
+            try { env.disconnect(); } catch (_ignore) {}
+          };
+        } catch (_err) {
+          // Ignore
+        }
+      }
+
+      function scheduleNextMusicBeat() {
+        if (!isMusicEnabled || isMuted || !audioCtx || audioCtx.state !== 'running') {
+          stopMusicScheduler();
+          return;
+        }
+        if (document.visibilityState !== 'visible') {
+          stopMusicScheduler();
+          return;
+        }
+
+        const isNewborn = currentMode === 'newborn';
+
+        if (currentTrack === 'kalimba') {
+          const stepMs = isNewborn ? 690 : 540;
+          const barIdx = Math.floor(musicBeatIndex / 8) % KALIMBA_PATTERNS.length;
+          const stepInBar = musicBeatIndex % 8;
+          const pattern = KALIMBA_PATTERNS[barIdx];
+
+          if (stepInBar === 0) playKalimbaNote(pattern.bass, 0.2, true);
+          const note = pattern.notes[stepInBar];
+          if (note > 0 && Math.random() < (stepInBar === 0 ? 1 : 0.88)) {
+            playKalimbaNote(note, stepInBar % 4 === 0 ? 0.28 : 0.2 + Math.random() * 0.05, false);
+          }
+
+          musicBeatIndex += 1;
+          musicTimerId = window.setTimeout(scheduleNextMusicBeat, stepMs);
+          return;
+        }
+
+        if (currentTrack === 'twinkle') {
+          const baseBeatMs = isNewborn ? 920 : 720;
+          const item = TWINKLE_SEQUENCE[musicBeatIndex % TWINKLE_SEQUENCE.length];
+          if (item.c && TWINKLE_CHORDS[item.c]) {
+            playAmbientChord(TWINKLE_CHORDS[item.c], (baseBeatMs * 3.1) / 1000);
+          }
+          playCelestaNote(item.n, (baseBeatMs * Math.max(1.4, item.b * 1.15)) / 1000, 0.25);
+          musicBeatIndex += 1;
+          musicTimerId = window.setTimeout(scheduleNextMusicBeat, Math.round(baseBeatMs * item.b));
+          return;
+        }
+
+        if (currentTrack === 'ocean') {
+          ensureAmbientBed('ocean');
+          if (musicBeatIndex > 0 && Math.random() < 0.72) {
+            playMelodyNote(pickRandom(SEA_CHIME_NOTES), 0, isNewborn ? 0.13 : 0.17);
+          }
+          musicBeatIndex += 1;
+          musicTimerId = window.setTimeout(scheduleNextMusicBeat, 3100 + Math.round(Math.random() * 1900));
+          return;
+        }
+
+        if (currentTrack === 'rain') {
+          ensureAmbientBed('rain');
+          if (Math.random() < (isNewborn ? 0.55 : 0.75)) {
+            playRaindrop(pickRandom(RAINDROP_NOTES), 0.11 + Math.random() * 0.06);
+          }
+          musicBeatIndex += 1;
+          musicTimerId = window.setTimeout(scheduleNextMusicBeat, 680 + Math.round(Math.random() * 760));
+          return;
+        }
+
+        // Default: classic warm 'lullaby' pad + spaced music box
+        const beatMs = isNewborn ? 1550 : 1220;
+        const chordIdx = Math.floor(musicBeatIndex / 4) % CHORD_PROGRESSIONS.length;
+        const chord = CHORD_PROGRESSIONS[chordIdx];
+        const beatInBar = musicBeatIndex % 4;
+
+        if (beatInBar === 0) {
+          playAmbientChord(chord.pad, (beatMs * 4) / 1000);
+        }
+
+        const playChance = beatInBar === 0 ? 0.92 : (isNewborn ? 0.56 : 0.76);
+        if (Math.random() < playChance) {
+          const note = pickRandom(chord.melody);
+          const vol = beatInBar === 0 ? 0.21 : 0.15 + Math.random() * 0.06;
+          playMelodyNote(note, 0, vol);
+          if (!isNewborn && beatInBar === 2 && Math.random() < 0.45) {
+            playMelodyNote(pickRandom(chord.melody), (beatMs * 0.5) / 1000, 0.11);
+          }
+        }
+
+        musicBeatIndex += 1;
+        musicTimerId = window.setTimeout(scheduleNextMusicBeat, beatMs);
+      }
+
+      function startMusicScheduler() {
+        if (!isMusicEnabled || isMuted || !audioCtx || audioCtx.state !== 'running') return;
+        const needsBed = currentTrack === 'ocean' || currentTrack === 'rain';
+        if (musicTimerId !== null && (!needsBed || activeAmbientTrack === currentTrack)) {
+          return;
+        }
+        if (needsBed) {
+          ensureAmbientBed(currentTrack);
+        } else {
+          stopAmbientBed();
+        }
+        if (musicTimerId === null) {
+          scheduleNextMusicBeat();
+        }
+      }
+
+      function stopMusicScheduler() {
+        if (musicTimerId !== null) {
+          window.clearTimeout(musicTimerId);
+          musicTimerId = null;
+        }
+        stopAmbientBed();
+      }
+
+      function unlockAudioFromGesture() {
+        const ctx = ensureAudioContext();
+        if (!ctx) return;
+        syncGainLevels();
+        if (ctx.state === 'running') {
+          audioUnlocked = true;
+          updateMusicUI();
+          if (isMusicEnabled && !isMuted) {
+            startMusicScheduler();
+          }
+        }
+      }
+
+      function attachAudioUnlockListeners() {
+        if (unlockListenersAttached) return;
+        unlockListenersAttached = true;
+        const onFirstGesture = () => {
+          unlockAudioFromGesture();
+          if (audioUnlocked) {
+            window.removeEventListener('pointerdown', onFirstGesture);
+            window.removeEventListener('keydown', onFirstGesture);
+            unlockListenersAttached = false;
+          }
+        };
+        window.addEventListener('pointerdown', onFirstGesture, { passive: true });
+        window.addEventListener('keydown', onFirstGesture, { passive: true });
+      }
+
+      /* =========================================================
+         UI Sync Helpers (Mode, Sound, Music Picker, Hints)
+         ========================================================= */
+      function markInteracted() {
+        if (!hasInteracted) {
+          hasInteracted = true;
+          if (hintTimer) window.clearTimeout(hintTimer);
+          hintEl.classList.add('is-hidden');
+        }
+      }
+
+      function showTemporaryHint(text, durationMs = 2600) {
+        if (hintTimer) window.clearTimeout(hintTimer);
+        hintEl.textContent = text;
+        hintEl.classList.remove('is-hidden');
+        hintTimer = window.setTimeout(() => {
+          if (hasInteracted) {
+            hintEl.classList.add('is-hidden');
+          } else {
+            hintEl.textContent = audioUnlocked || isMuted || !isMusicEnabled
+              ? 'Tap any shape for a gentle chime'
+              : 'Tap anywhere to start music & play';
+          }
+        }, durationMs);
+      }
+
+      function setMode(mode) {
+        currentMode = mode === 'infant' ? 'infant' : 'newborn';
+        document.body.classList.toggle('mode-newborn', currentMode === 'newborn');
+        document.body.classList.toggle('mode-infant', currentMode === 'infant');
+
+        btnNewborn.setAttribute('aria-pressed', String(currentMode === 'newborn'));
+        btnInfant.setAttribute('aria-pressed', String(currentMode === 'infant'));
+
+        applyBackgroundPreset();
+        recolorAmbientLayer();
+        retuneAmbientBed();
+        shapes.forEach((shape) => applyShapeColors(shape, currentMode));
+        writeStoredValue(STORAGE_KEYS.mode, currentMode);
+      }
+
+      function updateSoundUI() {
+        iconSoundOn.style.display = isMuted ? 'none' : 'block';
+        iconSoundOff.style.display = isMuted ? 'block' : 'none';
+        btnSound.setAttribute('aria-pressed', String(isMuted));
+        btnSound.setAttribute('aria-label', isMuted ? 'Unmute sound' : 'Mute sound');
+      }
+
+      function updateMusicUI() {
+        const isAudiblyActive = isMusicEnabled && !isMuted && audioUnlocked;
+        const waitingForUnlock = isMusicEnabled && !isMuted && !audioUnlocked;
+        const trackLabel = getTrackLabel(currentTrack);
+
+        iconMusicOn.style.display = isMusicEnabled && !isMuted ? 'block' : 'none';
+        iconMusicOff.style.display = isMusicEnabled && !isMuted ? 'none' : 'block';
+
+        musicPill.classList.toggle('is-playing', isAudiblyActive);
+        musicPill.classList.toggle('needs-unlock', waitingForUnlock);
+        musicPill.classList.toggle('is-menu-open', isMusicMenuOpen);
+        btnMusic.setAttribute('aria-pressed', String(isAudiblyActive));
+        btnMusicMenu.setAttribute('aria-expanded', String(isMusicMenuOpen));
+
+        trackOptionBtns.forEach((btn) => {
+          const isActive = btn.dataset.track === currentTrack;
+          btn.classList.toggle('is-active', isActive);
+          btn.setAttribute('aria-checked', String(isActive));
+        });
+
+        if (!isMusicEnabled || isMuted) {
+          musicLabel.textContent = `${trackLabel} Off`;
+          btnMusic.setAttribute('aria-label', `Play ${trackLabel} background music`);
+        } else if (waitingForUnlock) {
+          musicLabel.textContent = `Play ${trackLabel}`;
+          btnMusic.setAttribute('aria-label', `Start ${trackLabel} background music`);
+        } else {
+          musicLabel.textContent = trackLabel;
+          btnMusic.setAttribute('aria-label', `Pause ${trackLabel} background music`);
+        }
+      }
+
+      function openMusicMenu() {
+        isMusicMenuOpen = true;
+        musicMenu.classList.remove('hidden');
+        updateMusicUI();
+      }
+
+      function closeMusicMenu() {
+        if (!isMusicMenuOpen) return;
+        isMusicMenuOpen = false;
+        musicMenu.classList.add('hidden');
+        updateMusicUI();
+      }
+
+      function toggleMusicMenu() {
+        if (isMusicMenuOpen) closeMusicMenu();
+        else openMusicMenu();
+      }
+
+      function selectMusicTrack(trackId) {
+        if (!isValidTrackId(trackId)) return;
+        markInteracted();
+        currentTrack = trackId;
+        writeStoredValue(STORAGE_KEYS.track, currentTrack);
+        closeMusicMenu();
+
+        if (isMuted) {
+          isMuted = false;
+          updateSoundUI();
+          writeStoredValue(STORAGE_KEYS.muted, isMuted);
+        }
+        isMusicEnabled = true;
+        writeStoredValue(STORAGE_KEYS.music, isMusicEnabled);
+
+        stopMusicScheduler();
+        musicBeatIndex = 0;
+
+        ensureAudioContext();
+        syncGainLevels();
+        startMusicScheduler();
+        updateMusicUI();
+        showTemporaryHint(`Now playing: ${getTrackLabel(currentTrack)}`, 2200);
+      }
+
+      function toggleMusic() {
+        markInteracted();
+        if (isMuted) {
+          isMuted = false;
+          isMusicEnabled = true;
+          updateSoundUI();
+          writeStoredValue(STORAGE_KEYS.muted, isMuted);
+        } else if (!audioUnlocked && isMusicEnabled) {
+          unlockAudioFromGesture();
+          updateMusicUI();
+          return;
+        } else {
+          isMusicEnabled = !isMusicEnabled;
+        }
+
+        writeStoredValue(STORAGE_KEYS.music, isMusicEnabled);
+        if (isMusicEnabled) {
+          ensureAudioContext();
+          syncGainLevels();
+          startMusicScheduler();
+        } else {
+          syncGainLevels();
+          stopMusicScheduler();
+        }
+        updateMusicUI();
+      }
+
+      /* =========================================================
+         Fullscreen & Wake Lock Support
+         ========================================================= */
+      function getFullscreenElement() {
+        return document.fullscreenElement || document.webkitFullscreenElement || null;
+      }
+
+      function updateFullscreenUI() {
+        const isFs = Boolean(getFullscreenElement());
+        iconExpand.style.display = isFs ? 'none' : 'block';
+        iconCollapse.style.display = isFs ? 'block' : 'none';
+        btnFullscreen.setAttribute('aria-label', isFs ? 'Exit fullscreen' : 'Enter fullscreen');
+      }
+
+      function toggleFullscreen() {
+        const root = document.documentElement;
+        try {
+          if (!getFullscreenElement()) {
+            const req = root.requestFullscreen || root.webkitRequestFullscreen;
+            if (req) {
+              const maybePromise = req.call(root);
+              if (maybePromise && typeof maybePromise.catch === 'function') {
+                maybePromise.catch(() => {});
+              }
+            }
+          } else {
+            const exit = document.exitFullscreen || document.webkitExitFullscreen;
+            if (exit) {
+              const maybePromise = exit.call(document);
+              if (maybePromise && typeof maybePromise.catch === 'function') {
+                maybePromise.catch(() => {});
+              }
+            }
+          }
+        } catch (_err) {
+          // Safe silent fallback on unsupported browsers
+        }
+      }
+
+      async function requestWakeLock() {
+        if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+        try {
+          if (!wakeLockSentinel) {
+            wakeLockSentinel = await navigator.wakeLock.request('screen');
+            wakeLockSentinel.addEventListener('release', () => {
+              wakeLockSentinel = null;
+            });
+          }
+        } catch (_err) {
+          // Wake Lock is optional; fail silently
+        }
+      }
+
+      /* =========================================================
+         PWA Install Prompt & Offline Service Worker Registration
+         ========================================================= */
+      window.addEventListener('beforeinstallprompt', (event) => {
+        event.preventDefault();
+        deferredInstallPrompt = event;
+        btnInstall.classList.remove('hidden');
+        topBar.classList.add('has-install');
+      });
+
+      window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        btnInstall.classList.add('hidden');
+        topBar.classList.remove('has-install');
+        showTemporaryHint('Vito Sensory App installed for offline use!', 2800);
+      });
+
+      btnInstall.addEventListener('pointerdown', (e) => e.stopPropagation());
+      btnInstall.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (!deferredInstallPrompt) return;
+        try {
+          deferredInstallPrompt.prompt();
+          await deferredInstallPrompt.userChoice;
+        } catch (_err) {
+          // Ignore dismissed prompt errors
+        }
+        deferredInstallPrompt = null;
+        btnInstall.classList.add('hidden');
+        topBar.classList.remove('has-install');
+      });
+
+      function showUpdateToast(worker) {
+        waitingWorker = worker;
+        updateToast.classList.remove('hidden');
+      }
+
+      updateToast.addEventListener('pointerdown', (e) => e.stopPropagation());
+      updateToast.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (waitingWorker) {
+          waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+        }
+        updateToast.classList.add('hidden');
+      });
+
+      function registerServiceWorker() {
+        if (!('serviceWorker' in navigator)) return;
+        const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+        if (location.protocol !== 'https:' && !isLocal) return;
+
+        window.addEventListener('load', () => {
+          navigator.serviceWorker
+            .register('./sw.js', { scope: './' })
+            .then((registration) => {
+              if (registration.waiting) {
+                showUpdateToast(registration.waiting);
+              }
+              registration.addEventListener('updatefound', () => {
+                const newWorker = registration.installing;
+                if (!newWorker) return;
+                newWorker.addEventListener('statechange', () => {
+                  if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                    showUpdateToast(newWorker);
+                  }
+                });
+              });
+            })
+            .catch(() => {
+              // Offline cache setup failed silently (e.g. sandboxed preview iframe)
+            });
+
+          navigator.serviceWorker.addEventListener('controllerchange', () => {
+            if (swRefreshing) return;
+            swRefreshing = true;
+            window.location.reload();
+          });
+        });
+      }
+
+      /* =========================================================
+         Event Wiring
+         ========================================================= */
+      [btnNewborn, btnInfant, btnSound, btnFullscreen, btnMusic, btnMusicMenu, btnRandom].forEach((el) => {
+        el.addEventListener('pointerdown', (e) => e.stopPropagation());
+      });
+
+      btnNewborn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeMusicMenu();
+        setMode('newborn');
+      });
+
+      btnInfant.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeMusicMenu();
+        setMode('infant');
+      });
+
+      btnSound.addEventListener('click', (e) => {
+        e.stopPropagation();
+        markInteracted();
+        isMuted = !isMuted;
+        writeStoredValue(STORAGE_KEYS.muted, isMuted);
+        updateSoundUI();
+        if (isMuted) {
+          syncGainLevels();
+          stopMusicScheduler();
+        } else {
+          ensureAudioContext();
+          syncGainLevels();
+          if (isMusicEnabled) startMusicScheduler();
+        }
+        updateMusicUI();
+      });
+
+      btnFullscreen.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleFullscreen();
+      });
+
+      document.addEventListener('fullscreenchange', updateFullscreenUI);
+      document.addEventListener('webkitfullscreenchange', updateFullscreenUI);
+
+      btnMusic.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeMusicMenu();
+        toggleMusic();
+      });
+
+      btnMusicMenu.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleMusicMenu();
+      });
+
+      musicMenu.addEventListener('pointerdown', (e) => e.stopPropagation());
+
+      trackOptionBtns.forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          selectMusicTrack(btn.dataset.track);
+        });
+      });
+
+      btnRandom.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeMusicMenu();
+        generateRandomVisuals();
+      });
+
+      // Tap empty stage space for gentle ripple + hush chime + audio unlock
+      stage.addEventListener('pointerdown', (e) => {
+        closeMusicMenu();
+        markInteracted();
+        unlockAudioFromGesture();
+        spawnRipple(e.clientX, e.clientY, 84, true);
+        playSoftHushChime();
+      });
+
+      // Dismiss music popover on outside tap or Escape key
+      document.addEventListener('pointerdown', (e) => {
+        if (isMusicMenuOpen && !e.target.closest('.music-picker-wrap')) {
+          closeMusicMenu();
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && isMusicMenuOpen) {
+          closeMusicMenu();
+          btnMusicMenu.focus();
+        }
+      });
+
+      // Keep shapes safely inside bounds when rotating phone or resizing browser
+      let resizeTimer = null;
+      window.addEventListener('resize', () => {
+        if (resizeTimer) window.clearTimeout(resizeTimer);
+        resizeTimer = window.setTimeout(() => {
+          const bounds = getSafeBounds();
+          shapes.forEach((shape) => {
+            shape.x = Math.max(bounds.left, Math.min(bounds.right - shape.size, shape.x));
+            shape.y = Math.max(bounds.top, Math.min(bounds.bottom - shape.size, shape.y));
+            shape.anchorX = Math.max(bounds.left, Math.min(bounds.right - shape.size, shape.anchorX));
+            shape.anchorY = Math.max(bounds.top, Math.min(bounds.bottom - shape.size, shape.anchorY));
+          });
+        }, 120);
+      });
+
+      // Pause music cleanly in background and restore Wake Lock on return
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          requestWakeLock();
+          if (isMusicEnabled && !isMuted && audioCtx && audioCtx.state === 'running') {
+            startMusicScheduler();
+          }
+        } else {
+          stopMusicScheduler();
+        }
+      });
+
+      /* =========================================================
+         Initialization
+         ========================================================= */
+      function init() {
+        // Hide fullscreen icon when API is completely unavailable (e.g. older iOS Safari)
+        if (!document.documentElement.requestFullscreen && !document.documentElement.webkitRequestFullscreen) {
+          btnFullscreen.classList.add('hidden');
+        }
+
+        setMode(currentMode);
+        updateSoundUI();
+        updateMusicUI();
+        updateFullscreenUI();
+        populateAmbientLayer();
+        buildScene(SCENE_THEMES[0], 'scattered', 'drift', true);
+
+        // Attempt automatic sensory music startup; unlocks gracefully on first tap
+        if (isMusicEnabled && !isMuted) {
+          ensureAudioContext();
+          if (audioCtx && audioCtx.state === 'running') {
+            audioUnlocked = true;
+            startMusicScheduler();
+            updateMusicUI();
+          } else {
+            attachAudioUnlockListeners();
+          }
+        } else {
+          attachAudioUnlockListeners();
+        }
+
+        requestWakeLock();
+        registerServiceWorker();
+        rafId = window.requestAnimationFrame(animate);
+      }
+
+      window.addEventListener('beforeunload', () => {
+        stopMusicScheduler();
+        if (rafId) window.cancelAnimationFrame(rafId);
+      });
+
+      init();
+    })();
+  </script>
+</body>
+</html>
