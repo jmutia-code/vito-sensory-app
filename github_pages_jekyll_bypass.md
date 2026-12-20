@@ -1,0 +1,1 @@
+# Intentionally disables Jekyll processing on GitHub Pages so static PWA assets serve as-is.

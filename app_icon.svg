@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Vito Sensory App icon">
+  <!-- High-contrast rounded square app background -->
+  <rect width="512" height="512" rx="108" fill="#050505" />
+  <rect x="18" y="18" width="476" height="476" rx="92" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-opacity="0.18" />
+
+  <!-- Smiling Crescent Moon (Left) -->
+  <g transform="translate(54 118) scale(2.4)">
+    <path d="M 79 20.2 A 46 46 0 1 0 91.2 89.6 A 38 38 0 1 1 79 20.2 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" />
+    <circle cx="34" cy="52" r="4.2" fill="#050505" />
+    <circle cx="50" cy="52" r="4.2" fill="#050505" />
+    <path d="M 33.5 64 Q 42 73 50.5 64" fill="none" stroke="#050505" stroke-width="4" stroke-linecap="round" />
+  </g>
+
+  <!-- Vivid Red Five-Point Star (Top Right) -->
+  <g transform="translate(262 66) scale(1.6)">
+    <path
+      d="M 60 14 L 72.3 43.0 L 103.8 45.8 L 80.0 66.5 L 87.0 97.2 L 60 81.0 L 33.0 97.2 L 40.0 66.5 L 16.2 45.8 L 47.7 43.0 Z"
+      fill="#E60026"
+      stroke="#E60026"
+      stroke-width="7"
+      stroke-linejoin="round"
+    />
+    <circle cx="60" cy="62" r="12" fill="#FFFFFF" />
+    <circle cx="60" cy="62" r="5" fill="#050505" />
+  </g>
+
+  <!-- High-Contrast Concentric Target Circle (Bottom Right) -->
+  <g transform="translate(284 282) scale(1.32)">
+    <circle cx="60" cy="60" r="48" fill="#FFFFFF" />
+    <circle cx="60" cy="60" r="31" fill="#050505" />
+    <circle cx="60" cy="60" r="15" fill="#FFFFFF" />
+    <circle cx="60" cy="60" r="6" fill="#E60026" />
+  </g>
+</svg>
