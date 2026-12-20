@@ -1,0 +1,29 @@
+{
+"id": "./",
+"name": "Vito Sensory App",
+"short_name": "Vito Sensory",
+"description": "A calm, offline-ready baby sensory web app with Newborn high-contrast and Infant primary color modes, baby animals, planets, floating shapes, and selectable sensory music.",
+"lang": "en",
+"start_url": "./",
+"scope": "./",
+"display": "fullscreen",
+"display_override": ["fullscreen", "standalone"],
+"orientation": "any",
+"background_color": "#050505",
+"theme_color": "#050505",
+"categories": ["kids", "education", "entertainment"],
+"icons": [
+{
+"src": "./icon.svg",
+"sizes": "any",
+"type": "image/svg+xml",
+"purpose": "any"
+},
+{
+"src": "./icon-maskable.svg",
+"sizes": "any",
+"type": "image/svg+xml",
+"purpose": "maskable"
+}
+]
+}
